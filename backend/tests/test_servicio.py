@@ -1,9 +1,9 @@
 """El motor portado da los mismos veredictos con los datos de demostración."""
 import pathlib
 
-import generar_demo as G
 import pytest
 
+import generar_demo as G
 from app import servicio
 
 DEMO = pathlib.Path(G.__file__).parent

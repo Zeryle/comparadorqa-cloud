@@ -36,7 +36,7 @@ jobs:
       - name: Esquema y semilla
         run: |
           for f in db/init/*.sql; do PGPASSWORD=qa psql -h localhost -U qa -d comparadorqa -v ON_ERROR_STOP=1 -f "$f"; done
-      - run: ruff check --select E,F,W,I --line-length 110 backend/app backend/tests demo
+      - run: ruff check .
       - run: pytest -q backend/tests
 
   frontend:
