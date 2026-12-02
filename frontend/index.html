@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ComparadorQA Cloud</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header class="barra">
+    <div>
+      <h1>ComparadorQA <span>Cloud</span></h1>
+      <p class="sub">Documento de traducción contra los textos publicados del juego</p>
+    </div>
+    <div id="estado" class="estado" role="status" aria-live="polite">Comprobando…</div>
+  </header>
+
+  <main>
+    <section class="hoja" aria-labelledby="t-comparar">
+      <h2 id="t-comparar">Comparar</h2>
+      <form id="form">
+        <label>Juego
+          <select id="juego" name="juego" required></select>
+        </label>
+        <label>Idioma
+          <select id="lang" name="lang">
+            <option value="">Por el nombre del archivo</option>
+            <option value="esp">Español</option>
+            <option value="fra">Francés</option>
+          </select>
+        </label>
+        <label class="archivo">Documento (.docx)
+          <input id="documento" name="documento" type="file" accept=".docx" required>
+        </label>
+        <button type="submit">Comparar</button>
+      </form>
+      <p id="mensaje" class="mensaje" role="alert"></p>
+    </section>
+
+    <section id="resultado" class="hoja" hidden aria-labelledby="t-resultado">
+      <h2 id="t-resultado">Resultado</h2>
+      <p id="resumen" class="resumen"></p>
+      <div class="tabla"><table>
+        <thead><tr><th>Estado</th><th>Sección</th><th>Inglés</th><th>Documento</th><th>Juego</th></tr></thead>
+        <tbody id="filas"></tbody>
+      </table></div>
+    </section>
+
+    <section class="hoja" aria-labelledby="t-historial">
+      <h2 id="t-historial">Historial <small>(guardado en PostgreSQL)</small></h2>
+      <div class="tabla"><table>
+        <thead><tr><th>#</th><th>Fecha</th><th>Juego</th><th>Idioma</th><th>Documento</th><th>Resultado</th></tr></thead>
+        <tbody id="historial"></tbody>
+      </table></div>
+    </section>
+  </main>
+
+  <footer>Grupo 1 · Servicios Cloud UTP · <a href="/docs">API (Swagger)</a></footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

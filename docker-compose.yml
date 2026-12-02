@@ -1,0 +1,53 @@
+# ComparadorQA Cloud: 3 capas en 3 contenedores.
+#   docker compose up --build      -> http://localhost:8080
+name: comparadorqa
+
+services:
+  db:                                    # Capa de datos
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-comparadorqa}
+      POSTGRES_USER: ${POSTGRES_USER:-qa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambia-esta-clave}
+    volumes:
+      - pgdata:/var/lib/postgresql/data  # persistencia: sobrevive a down/up
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # esquema + semilla (solo 1.er arranque)
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:                                   # Capa de negocio
+    build: ./backend
+    image: ${REGISTRO:-comparadorqa}/api:${TAG:-local}
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-qa}:${POSTGRES_PASSWORD:-cambia-esta-clave}@db:5432/${POSTGRES_DB:-comparadorqa}
+      CHAOS_ENABLED: ${CHAOS_ENABLED:-1}
+      APP_VERSION: ${TAG:-local}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend, frontend]
+
+  web:                                   # Capa de presentación
+    build: ./frontend
+    image: ${REGISTRO:-comparadorqa}/web:${TAG:-local}
+    restart: always
+    ports:
+      - "${WEB_BIND:-8080}:80"           # el ÚNICO puerto publicado
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+
+networks:
+  frontend: {}                           # web <-> api
+  backend:
+    internal: true                       # api <-> db, sin salida a internet
+
+volumes:
+  pgdata: {}

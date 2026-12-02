@@ -1,0 +1,12 @@
+# Servidor remoto: mismas 3 capas con las imágenes que publica el CI en GHCR.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+services:
+  api:
+    build: !reset null
+    image: ghcr.io/zeryle/comparadorqa-cloud-api:${TAG:-latest}
+  web:
+    build: !reset null
+    image: ghcr.io/zeryle/comparadorqa-cloud-web:${TAG:-latest}
+    ports: !override
+      - "127.0.0.1:8095:80"             # solo local: lo publica el nginx del host con HTTPS
