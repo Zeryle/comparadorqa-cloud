@@ -1,10 +1,22 @@
 # Servidor remoto: mismas 3 capas con las imágenes que publica el CI en GHCR.
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Diferencias con el compose de desarrollo:
+# - db solo crea el esquema: los juegos de demo no se cargan; los reales se importan con
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm api python -m app.importar
+#   desde ./datos/juegos (fuera de Git: son textos del proveedor).
 services:
+  db:
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
+
   api:
     build: !reset null
     image: ghcr.io/zeryle/comparadorqa-cloud-api:${TAG:-latest}
+    volumes:
+      - ./datos/juegos:/datos/juegos:ro
   web:
     build: !reset null
     image: ghcr.io/zeryle/comparadorqa-cloud-web:${TAG:-latest}

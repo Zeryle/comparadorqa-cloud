@@ -31,6 +31,8 @@ button:hover { background: #3a392f; }
 button:disabled { opacity: .6; cursor: progress; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .mensaje { min-height: 1.4em; margin: .8rem 0 0; color: var(--red); font-weight: 600; }
+.check { display: flex; gap: .5rem; align-items: center; font-weight: 400; margin: 0 0 .6rem; }
+.check input { min-width: 0; }
 .resumen { color: var(--blue); background: var(--blue-soft); padding: .5rem .8rem; border-radius: 6px; }
 .tabla { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -40,7 +42,7 @@ tr.clic { cursor: pointer; }
 tr.clic:hover { background: var(--sheet-2); }
 .est { font-weight: 700; white-space: nowrap; }
 .est.match { color: var(--green); }
-.est.typo { color: var(--amber); }
-.est.diff, .est.not_found, .mal { color: var(--red); }
+.est.typo, .est.game_only { color: var(--amber); }
+.est.diff, .est.not_found, .est.game_ja_missing, .mal { color: var(--red); }
 footer { text-align: center; color: var(--pencil); padding: 1rem 0 2rem; }
 footer a { color: var(--blue); }

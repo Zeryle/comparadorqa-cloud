@@ -21,23 +21,41 @@ def ping():
 
 
 def juegos():
+    """Catálogo con los idiomas publicados (los que tienen info_<lang>.json)."""
     with conectar() as c:
         return c.execute("""
-            SELECT j.codigo, j.nombre, array_agg(t.lang ORDER BY t.lang) AS idiomas
+            SELECT j.codigo, j.nombre, j.version,
+                   array_agg(substring(t.archivo from '^info_(.+)\\.json$') ORDER BY t.archivo)
+                     FILTER (WHERE t.archivo LIKE 'info\\_%%') AS idiomas
             FROM juegos j JOIN textos_juego t ON t.juego_id = j.id
-            GROUP BY j.id ORDER BY j.codigo""").fetchall()
+            GROUP BY j.id ORDER BY j.nombre""").fetchall()
 
 
 def juego(codigo):
-    """(fila del juego, {lang: info.json}) o (None, {})."""
+    """(fila del juego, {archivo: json}) o (None, {})."""
     with conectar() as c:
-        j = c.execute("SELECT id, codigo, nombre FROM juegos WHERE codigo = %s",
+        j = c.execute("SELECT id, codigo, nombre, version FROM juegos WHERE codigo = %s",
                       (codigo,)).fetchone()
         if not j:
             return None, {}
-        textos = c.execute("SELECT lang, info FROM textos_juego WHERE juego_id = %s",
+        textos = c.execute("SELECT archivo, contenido FROM textos_juego WHERE juego_id = %s",
                            (j["id"],)).fetchall()
-        return j, {t["lang"]: t["info"] for t in textos}
+        return j, {t["archivo"]: t["contenido"] for t in textos}
+
+
+def cargar_juego(codigo, nombre, version, archivos):
+    """Crea o reemplaza un juego y sus textos en una transacción. Devuelve el id."""
+    with conectar() as c, c.transaction():
+        jid = c.execute("""
+            INSERT INTO juegos (codigo, nombre, version) VALUES (%s, %s, %s)
+            ON CONFLICT (codigo) DO UPDATE
+               SET nombre = EXCLUDED.nombre, version = EXCLUDED.version, cargado = now()
+            RETURNING id""", (codigo, nombre, version)).fetchone()["id"]
+        c.execute("DELETE FROM textos_juego WHERE juego_id = %s", (jid,))
+        with c.cursor() as cur:
+            cur.executemany("INSERT INTO textos_juego (juego_id, archivo, contenido) VALUES (%s, %s, %s)",
+                            [(jid, a, Jsonb(v)) for a, v in sorted(archivos.items())])
+        return jid
 
 
 def guardar(juego_id, documento, sha256, res):

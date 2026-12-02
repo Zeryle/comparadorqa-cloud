@@ -16,8 +16,11 @@ Bruno Levi Alvarado Villacorta y Alexandra Yamilee Villanueva Mendoza.
 - Demo pública: https://qacloud.lililimon.vip
 - Documentación de la API: https://qacloud.lililimon.vip/docs
 
-> Los juegos y documentos de este repositorio son **ficticios** (`demo/`). No incluye textos,
-> direcciones ni credenciales del proveedor.
+> **Datos.** La demo pública trabaja con **juegos reales** del proveedor (101 Lions, Lion Big 5
+> Fireballs, Griffin Deluxe…), cargados en la base de datos del servidor con
+> `app/importar.py`. Esos textos y los documentos de traducción **no están en este
+> repositorio**, que es público: aquí solo hay juegos ficticios (`demo/`) para el CI y para
+> probarlo en local. Por eso la demo pública pide usuario y contraseña.
 
 ## Arquitectura
 
@@ -52,7 +55,10 @@ Bruno Levi Alvarado Villacorta y Alexandra Yamilee Villanueva Mendoza.
 | Recuperación | `Restart=` de systemd en un único proceso | `restart: always` y healthcheck por capa |
 
 El motor de comparación (`backend/comparador/motor/`) es el mismo código del original, sin
-cambios en su lógica. Se quitaron Drive, IA, capturas e informes Word.
+cambios en su lógica, y compara los mismos textos: el info.json del idioma y los textos de
+interfaz (messages, techinfo, malfunctiontip). Con los documentos reales, la versión en
+contenedores devuelve exactamente las mismas filas que el original. Se quitaron Drive, IA,
+capturas e informes Word.
 
 ## Arrancar
 
@@ -65,9 +71,17 @@ cp .env.example .env        # opcional: cambia la clave de PostgreSQL
 docker compose up --build
 ```
 
-Abre http://localhost:8080, elige **G900 · Fortune Dragon** y sube
+Abre http://localhost:8080, elige **Fortune Dragon · G900** y sube
 `demo/G900_Fortune_Dragon___FRENCH_con_errores.docx`: salen 1 errata y 2 textos distintos.
-El documento `..._SPANISH.docx` coincide entero.
+En `..._SPANISH.docx` coincide todo salvo el nombre comercial del juego, que no está entre
+los textos publicados (igual que en el original).
+
+### Cargar juegos reales
+
+```bash
+# datos/juegos/<CODIGO>/juego.json + info_<lang>.json + textos de interfaz (ver app/importar.py)
+docker compose run --rm -v ./datos/juegos:/datos/juegos:ro api python -m app.importar
+```
 
 Para apagar: `docker compose down` (conserva los datos) o `docker compose down -v` (los borra).
 
@@ -76,7 +90,8 @@ Para apagar: `docker compose down` (conserva los datos) o `docker compose down -
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/health` | estado de la API y de la BD (503 si la BD no responde) |
-| GET | `/api/juegos` | catálogo con los idiomas publicados |
+| GET | `/api/juegos` | catálogo con versión e idiomas publicados |
+| GET | `/api/idiomas` | códigos de idioma del motor y su nombre |
 | POST | `/api/comparaciones` | `multipart`: `juego`, `lang` (opcional), `documento` (.docx) |
 | GET | `/api/comparaciones` | historial |
 | GET | `/api/comparaciones/{id}` | una comparación con todas sus filas |
@@ -116,11 +131,13 @@ Servidor Ubuntu 24.04 con Docker. nginx del host termina HTTPS (Let's Encrypt) y
 
 ```bash
 cd /opt/comparadorqa-cloud
-docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml'
+dc pull && dc up -d --wait
+dc run --rm api python -m app.importar        # juegos reales desde ./datos/juegos
 ```
 
-En el servidor público `CHAOS_ENABLED=0`.
+En el servidor la base de datos solo recibe el esquema (sin los juegos ficticios),
+`CHAOS_ENABLED=0` y nginx pide usuario y contraseña, salvo en `/api/health`.
 
 ## Pruebas de tolerancia a fallos
 

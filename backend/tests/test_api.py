@@ -39,6 +39,24 @@ def test_comparar_guarda_en_el_historial():
     assert cliente.get("/api/comparaciones/%d" % c["id"]).status_code == 200
 
 
+def test_importar_carga_un_juego(tmp_path):
+    import json
+
+    import generar_demo as G
+    from app import importar
+
+    carpeta = tmp_path / "G950"
+    carpeta.mkdir()
+    meta = {"codigo": "G950", "nombre": "Importado", "version": "1.0"}
+    (carpeta / "juego.json").write_text(json.dumps(meta))
+    for archivo, contenido in G.archivos_juego(G.JUEGOS[0]).items():
+        (carpeta / archivo).write_text(json.dumps(contenido), encoding="utf-8")
+    importar.main(tmp_path)
+    importar.main(tmp_path)                     # cargar dos veces reemplaza, no duplica
+    j = next(j for j in cliente.get("/api/juegos").json() if j["codigo"] == "G950")
+    assert j["idiomas"] == ["eng", "esp", "fra"] and j["version"] == "1.0"
+
+
 def test_juego_inexistente_da_404():
     r = cliente.post("/api/comparaciones", data={"juego": "G000"},
                      files={"documento": ("a.docx", b"x")})

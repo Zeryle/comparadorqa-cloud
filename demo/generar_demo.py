@@ -131,16 +131,23 @@ def sql_texto(s):
     return "'" + s.replace("'", "''") + "'"
 
 
+def archivos_juego(juego):
+    """{archivo: json} con los nombres que usa la base de datos (ver app/importar.py).
+    Sin gamename.json: los juegos reales tampoco lo publican (el CDN da 404)."""
+    return {"info_%s.json" % lang: info_json(juego, lang) for lang in juego["secciones"]}
+
+
 def main():
-    lineas = ["-- Generado por demo/generar_demo.py: juegos FICTICIOS de demostración.", ""]
+    lineas = ["-- Generado por demo/generar_demo.py: juegos FICTICIOS de demostración.",
+              "-- En el servidor no se carga: allí se importan los juegos reales (app/importar.py).", ""]
     for j in JUEGOS:
-        lineas.append("INSERT INTO juegos (codigo, nombre) VALUES (%s, %s);"
+        lineas.append("INSERT INTO juegos (codigo, nombre, version) VALUES (%s, %s, 'demo');"
                       % (sql_texto(j["codigo"]), sql_texto(j["nombre"])))
-        for lang in j["secciones"]:
+        for archivo, contenido in archivos_juego(j).items():
             lineas.append(
-                "INSERT INTO textos_juego (juego_id, lang, info) "
+                "INSERT INTO textos_juego (juego_id, archivo, contenido) "
                 "SELECT id, %s, %s::jsonb FROM juegos WHERE codigo = %s;"
-                % (sql_texto(lang), sql_texto(json.dumps(info_json(j, lang), ensure_ascii=False)),
+                % (sql_texto(archivo), sql_texto(json.dumps(contenido, ensure_ascii=False)),
                    sql_texto(j["codigo"])))
         lineas.append("")
     (RAIZ / "db" / "init" / "02_semilla.sql").write_text("\n".join(lineas), encoding="utf-8")

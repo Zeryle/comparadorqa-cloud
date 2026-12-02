@@ -1,7 +1,10 @@
 import "./estilo.css";
 
 const $ = (id) => document.getElementById(id);
-const ESTADOS = { MATCH: "Coincide", TYPO: "Errata", DIFF: "Distinto", NOT_FOUND: "No está en el juego" };
+const ESTADOS = {
+  MATCH: "Coincide", TYPO: "Errata", DIFF: "Distinto", NOT_FOUND: "No está en el juego",
+  GAME_JA_MISSING: "Falta en el juego", GAME_ONLY: "Solo en el juego",
+};
 
 async function api(ruta, opciones) {
   const r = await fetch(ruta, opciones);
@@ -35,23 +38,51 @@ async function estado() {
   }
 }
 
+let juegos = [];
+let nombresIdioma = {};
+
+function cargarIdiomas() {
+  const j = juegos.find((x) => x.codigo === $("juego").value);
+  const sel = $("lang");
+  const previo = sel.value;
+  sel.replaceChildren(new Option("Por el nombre del archivo", ""),
+    ...(j?.idiomas || []).filter((l) => l !== "eng").map((l) => new Option(nombresIdioma[l] || l, l)));
+  sel.value = [...sel.options].some((o) => o.value === previo) ? previo : "";
+}
+
 async function cargarJuegos() {
   const sel = $("juego");
   try {
-    const juegos = await api("/api/juegos");
-    sel.replaceChildren(...juegos.map((j) => new Option(`${j.codigo} · ${j.nombre} (${j.idiomas.join(", ")})`, j.codigo)));
+    [juegos, nombresIdioma] = await Promise.all([api("/api/juegos"), api("/api/idiomas")]);
+    sel.replaceChildren(...juegos.map((j) => new Option(
+      `${j.nombre} · ${j.codigo} v${j.version} (${j.idiomas.length} idiomas)`, j.codigo)));
+    cargarIdiomas();
   } catch (e) {
     $("mensaje").textContent = "No se pudo leer el catálogo: " + e.message;
   }
 }
 
+$("juego").addEventListener("change", cargarIdiomas);
+$("ver-solo-juego").addEventListener("change", () => actual && mostrar(actual));
+
+let actual = null;
+
+// Lo que solo está en el juego (textos de interfaz que el documento no traduce) se oculta
+// por defecto, como en el original: son cientos de filas y no son errores del documento.
 function mostrar(c) {
+  actual = c;
   $("resultado").hidden = false;
-  $("resumen").textContent = `${c.juego} · ${c.nombre} · ${c.lang} · ${c.pares} pares — ${resumen(c.conteos)}`
-    + (c.sin_revisar ? " (sin revisar: pocos pares)" : "");
+  const soloJuego = c.conteos.GAME_ONLY || 0;
+  const delDoc = Object.fromEntries(Object.entries(c.conteos).filter(([k]) => k !== "GAME_ONLY"));
+  $("resumen").textContent = `${c.nombre} · ${c.juego} · ${nombresIdioma[c.lang] || c.lang} · ${c.documento}`
+    + ` — ${c.pares} pares: ${resumen(delDoc)}`
+    + (c.sin_revisar ? " (sin revisar: menos de 5 pares)" : "");
+  $("ver-solo-juego-n").textContent = soloJuego;
+  const ver = $("ver-solo-juego").checked;
   const cuerpo = $("filas");
   cuerpo.replaceChildren();
   for (const f of c.filas) {
+    if (f.estado === "GAME_ONLY" && !ver) continue;
     const tr = cuerpo.insertRow();
     celda(tr, ESTADOS[f.estado] || f.estado, "est " + f.estado.toLowerCase());
     celda(tr, f.seccion);
@@ -80,7 +111,8 @@ async function cargarHistorial() {
       celda(tr, c.juego);
       celda(tr, c.lang);
       celda(tr, c.documento);
-      celda(tr, resumen(c.conteos));
+      const { GAME_ONLY, ...delDoc } = c.conteos;
+      celda(tr, resumen(delDoc));
     }
     if (!lista.length) celda(cuerpo.insertRow(), "Todavía no hay comparaciones.").colSpan = 6;
   } catch (e) {

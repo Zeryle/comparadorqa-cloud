@@ -6,6 +6,8 @@ import os
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
+from comparador import motor
+
 from . import db, servicio
 
 log = logging.getLogger("uvicorn.error")
@@ -37,8 +39,14 @@ def juegos():
     return db.juegos()
 
 
+@app.get("/api/idiomas", tags=["catalogo"])
+def idiomas():
+    """Códigos de idioma del motor con su nombre en español."""
+    return {i.codigo: i.nombre_es for i in motor.IDIOMAS}
+
+
 @app.post("/api/comparaciones", status_code=201, tags=["comparaciones"])
-async def crear_comparacion(juego: str = Form(..., examples=["G900"]),
+async def crear_comparacion(juego: str = Form(..., examples=["G113"]),
                             lang: str = Form("", description="esp, fra... vacío: por el nombre"),
                             documento: UploadFile = File(...)):
     """Compara el .docx con los textos del juego, guarda el resultado y lo devuelve."""
@@ -51,7 +59,7 @@ async def crear_comparacion(juego: str = Form(..., examples=["G900"]),
     nombre = documento.filename or "documento.docx"
     lang = lang or servicio.idioma_por_nombre(nombre)
     try:
-        res = servicio.comparar(datos, textos, lang, fila_juego["nombre"])
+        res = servicio.comparar(datos, textos, lang)
     except servicio.NoSeCompara as e:
         raise HTTPException(e.http, str(e)) from None
     cid = db.guardar(fila_juego["id"], nombre, hashlib.sha256(datos).hexdigest(), res)

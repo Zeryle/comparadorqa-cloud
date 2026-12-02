@@ -5,15 +5,19 @@
 CREATE TABLE juegos (
     id      SERIAL PRIMARY KEY,
     codigo  TEXT NOT NULL UNIQUE,          -- G900
-    nombre  TEXT NOT NULL                  -- nombre comercial (no se traduce)
+    nombre  TEXT NOT NULL,                 -- nombre comercial (no se traduce)
+    version TEXT NOT NULL DEFAULT '',      -- build publicada de la que salen los textos
+    cargado TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Textos publicados del juego: el info.json de cada idioma (antes, bajado del CDN).
+-- Textos publicados del juego, un JSON por archivo, con el nombre que tenían en la
+-- caché del CDN del original: info_<lang>.json (reglas y tabla de pagos) y los de
+-- interfaz messages_<lang>.json, techinfo_<lang>.json, malfunctiontip_<lang>.json...
 CREATE TABLE textos_juego (
-    juego_id  INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
-    lang      TEXT    NOT NULL,            -- eng, esp, fra...
-    info      JSONB   NOT NULL,
-    PRIMARY KEY (juego_id, lang)
+    juego_id   INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
+    archivo    TEXT    NOT NULL,
+    contenido  JSONB   NOT NULL,
+    PRIMARY KEY (juego_id, archivo)
 );
 
 -- Historial de comparaciones (antes, archivos sueltos en comparativas/).

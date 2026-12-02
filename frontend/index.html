@@ -25,8 +25,6 @@
         <label>Idioma
           <select id="lang" name="lang">
             <option value="">Por el nombre del archivo</option>
-            <option value="esp">Español</option>
-            <option value="fra">Francés</option>
           </select>
         </label>
         <label class="archivo">Documento (.docx)
@@ -40,6 +38,8 @@
     <section id="resultado" class="hoja" hidden aria-labelledby="t-resultado">
       <h2 id="t-resultado">Resultado</h2>
       <p id="resumen" class="resumen"></p>
+      <label class="check"><input id="ver-solo-juego" type="checkbox">
+        Ver también los textos que solo están en el juego (<span id="ver-solo-juego-n">0</span>)</label>
       <div class="tabla"><table>
         <thead><tr><th>Estado</th><th>Sección</th><th>Inglés</th><th>Documento</th><th>Juego</th></tr></thead>
         <tbody id="filas"></tbody>
