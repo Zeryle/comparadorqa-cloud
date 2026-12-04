@@ -1,0 +1,812 @@
+/* static/app.css — estilos de la página. Movido de index.html. */
+/* ============================================================================
+   Comparador de traducciones QA — GMW RGS
+   Frontend autónomo: SIN CDN, build ni dependencias (invariante del proyecto,
+   ADR 0018). Todo lo tipográfico sale de fuentes de Windows.
+
+   La página es un APARATO DE COLACIÓN, no un tablero: dos testigos del mismo
+   texto (el documento y el juego), uno debajo del otro, alineados al mismo
+   margen y en la misma fuente, con las variantes marcadas. Comparar dos cadenas
+   exige leerlas en vertical; por eso no hay tabla de columnas.
+
+   Consecuencia de diseño: una fila que COINCIDE ocupa una línea y una fila con
+   problema ocupa cinco. La severidad se lee en la altura antes que en el color.
+   ============================================================================ */
+
+:root {
+  /* Papel cebolla y lápices de corrección: los materiales del oficio.
+     Un solo color saturado para "actúa aquí" (rojo) y uno apagado para
+     "es informativo" (azul). Todo lo demás es grafito. */
+  --paper:#e3e4dc;      /* fondo: papel cebolla, neutro frío-cálido */
+  --sheet:#ffffff;      /* la fila es una hoja blanca sobre el papel */
+  --sheet-2:#f6f6f2;    /* superficie alterna / hover */
+  --graphite:#17160f;   /* texto: negro de lápiz, no azul de tinta */
+  --graphite-hover:#3a392f; /* hover del botón principal (AAA: papel encima 9.08; contra la página 9.08) */
+  --pencil:#5a594f;     /* texto secundario, etiquetas */
+  --pencil-2:#605f58;   /* terciario (F-11, AA: 5.01 sobre paper, 6.41 sobre sheet, 5.91 sobre sheet-2) */
+  --rule:#d2d3c9;       /* filetes (decorativos: no delimitan controles) */
+  /* Borde de los campos (F-11, WCAG 1.4.11 ≥ 3): 3.28 sobre paper, 4.20 sobre
+     sheet, 3.88 sobre sheet-2. Con --rule (1.51 y 1.18) el campo no se veía. */
+  --field-border:#7d7c72;
+  --rule-2:#e2e3db;
+  --red:#c4122f;        /* lápiz rojo: SOLO lo que hay que revisar */
+  --red-soft:#fbeceb;
+  --blue:#1d4e7a;       /* lápiz azul: SOLO lo informativo */
+  --blue-soft:#eaf0f5;
+  /* Verde y ámbar: SOLO estado de una cosa (Estado del sistema, Entregables),
+     nunca hallazgos. Contraste medido junto a .sis-btn. */
+  --green:#1e6b3c; --green-soft:#e8f2ec; --amber:#8a5200; --amber-soft:#f8efe0;
+  /* Sombras y velo del recorrido: el grafito en r,g,b para rgba(var(--shadow),α). */
+  --shadow:23,22,15;
+  /* Etiqueta de idioma sobre una casilla marcada (fondo grafito).
+     AAA: 11.65 sobre --graphite, 7.47 sobre --graphite-hover. */
+  --pencil-on-ink:#cfd0c6;
+
+  /* Etiquetas e indicadores: Bahnschrift es el DIN que trae Windows. Da el aire
+     de instrumento que Segoe UI no tiene. Si falta, cae a Segoe UI sin drama. */
+  --label:'Bahnschrift SemiCondensed','Bahnschrift','Segoe UI',system-ui,sans-serif;
+  /* Prosa de interfaz */
+  --ui:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;
+  /* TEXTO COMPARADO. Consolas primero: es donde vive la ambigüedad (guion vs
+     raya, cero vs O, espacios). El navegador cae carácter por carácter, así que
+     cada escritura toma su fuente de Windows y el latín se queda en Consolas.
+     Sin esto, tailandés y khmer salían en la fuente que el navegador quisiera. */
+  --text:'Consolas','Leelawadee UI','Khmer UI','Malgun Gothic','Yu Gothic UI',
+         'Yu Gothic','Microsoft YaHei','Microsoft JhengHei','Nirmala UI',
+         'Segoe UI',monospace;
+}
+
+*,*::before,*::after { box-sizing:border-box; }
+[hidden] { display:none !important; }
+
+html { -webkit-text-size-adjust:100%; }
+body {
+  margin:0; background:var(--paper); color:var(--graphite);
+  font-family:var(--ui); font-size:14px; line-height:1.5;
+}
+:focus-visible { outline:2px solid var(--graphite); outline-offset:2px; border-radius:2px; }
+
+/* ---------------------------------------------------------------- cabecera */
+.mast {
+  display:flex; align-items:baseline; gap:14px;
+  padding:14px 22px; border-bottom:1px solid var(--graphite);
+  background:var(--paper); font-family:var(--label);
+}
+.mast-name {
+  font-size:15px; font-weight:600; letter-spacing:.14em; text-transform:uppercase;
+}
+.mast-rule { flex:1 1 auto; height:1px; background:var(--rule); }
+.mast-meta {
+  font-size:11.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--pencil);
+}
+
+.wrap { max-width:1180px; margin:0 auto; padding:0 22px 64px; }
+
+/* ------------------------------------------------------------------- setup */
+/* El formulario se usa cinco segundos y el informe diez minutos. Después de
+   comparar se pliega a una sola línea y le devuelve la página al informe. */
+.s-panel { border-bottom:1px solid var(--rule); }
+.s-bar {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:11px 0; font-family:var(--label);
+  font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--pencil);
+}
+.s-bar-sum { color:var(--graphite); font-weight:600; letter-spacing:.06em; }
+.s-toggle {
+  appearance:none; background:none; border:0; padding:4px 0; cursor:pointer;
+  font:inherit; color:var(--pencil); text-decoration:underline;
+  text-underline-offset:3px; text-decoration-thickness:1px;
+}
+.s-toggle:hover { color:var(--graphite); }
+
+.s-body { padding:4px 0 20px; }
+.s-grid { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-end; }
+.s-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.s-field.grow { flex:1 1 260px; }
+.s-lab {
+  font-family:var(--label); font-size:11px; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--pencil);
+}
+.s-hint { font-family:var(--ui); font-size:12.5px; color:var(--pencil); letter-spacing:0;
+          text-transform:none; line-height:1.45; }
+.s-sep { height:1px; background:var(--rule-2); margin:18px 0; }
+
+/* --- Ayudas (tooltips + panel + recorrido). Se apagan con el interruptor de la
+   barra; body[data-ayudas="off"] las oculta todas de una vez. --- */
+.s-bar-right { margin-left:auto; display:flex; gap:14px; align-items:center; }
+.s-help-tog {
+  border:0; background:none; cursor:pointer; padding:0;
+  font-family:var(--label); font-size:11px; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--pencil);
+  text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px;
+}
+.s-help-tog:hover { color:var(--graphite); }
+.s-help-tog[aria-pressed="true"] { color:var(--blue); }
+
+/* marca de ayuda: la (i) que abre un tooltip */
+.hint-i {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:15px; height:15px; margin-left:6px; padding:0;
+  border:1px solid var(--blue); border-radius:50%; background:var(--sheet);
+  color:var(--blue); font-family:var(--ui); font-size:10.5px; font-weight:700;
+  line-height:1; cursor:help; vertical-align:middle; text-transform:none;
+  letter-spacing:0; position:relative;
+}
+.hint-i:hover, .hint-i:focus { background:var(--blue); color:var(--sheet); outline:none; }
+.hint-i > .hint-pop {
+  position:absolute; left:50%; top:calc(100% + 7px); transform:translateX(-50%);
+  width:max-content; max-width:290px; z-index:40;
+  background:var(--graphite); color:var(--sheet);
+  font-family:var(--ui); font-size:12.5px; font-weight:400; line-height:1.5;
+  text-align:left; padding:8px 11px; border-radius:3px;
+  box-shadow:0 3px 12px rgba(var(--shadow),.26);
+  opacity:0; visibility:hidden; transition:opacity .1s;
+  white-space:normal; pointer-events:none;
+}
+.hint-i:hover > .hint-pop, .hint-i:focus > .hint-pop { opacity:1; visibility:visible; }
+/* el globo centrado sobresalia por la derecha y creaba scroll horizontal (aun
+   invisible: visibility:hidden ocupa layout). .hint-i.r lo ancla a la derecha. */
+.hint-i.r > .hint-pop { left:auto; right:-8px; transform:none; }
+body[data-ayudas="off"] .hint-i { display:none; }
+
+/* panel de ayuda desplegable */
+.help-panel { border:1px solid var(--rule); border-radius:3px; background:var(--sheet-2);
+              margin:0 0 18px; }
+.help-panel > summary {
+  cursor:pointer; padding:11px 14px; list-style:none;
+  font-family:var(--label); font-size:11.5px; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--blue);
+}
+.help-panel > summary::-webkit-details-marker { display:none; }
+.help-panel > summary::before { content:"\25B8"; display:inline-block; width:1.1em; font-weight:700; }
+.help-panel[open] > summary::before { content:"\25BE"; }
+.help-panel[open] > summary { border-bottom:1px solid var(--rule-2); }
+.help-panel .help-in { padding:14px; font-family:var(--ui); font-size:13px;
+                       color:var(--graphite); line-height:1.6; }
+/* Modelo de IA del verificador (ADR 0011): plegable dentro de Verificaciones.
+   graphite/sheet-2 16.9 · pencil/sheet-2 6.6 (AA). */
+.ia-panel { margin:14px 0 4px; }
+.ia-panel > summary { color:var(--graphite); }
+.ia-panel > summary::before, .ia-panel[open] > summary::before { content:none; }
+.ia-panel .ia-sum { margin-left:10px; font-family:var(--ui); font-size:13px; letter-spacing:0;
+                    text-transform:none; color:var(--pencil); }
+.ia-in { padding:14px; display:flex; flex-direction:column; gap:16px; }
+.ia-prov { display:flex; gap:10px; flex-wrap:wrap; }
+.ia-acciones { align-items:center; gap:10px; }
+.ia-panel [hidden] { display:none !important; }
+/* No es una ayuda: sigue visible con las ayudas apagadas. */
+body[data-ayudas="off"] .help-panel.ia-panel { display:block; }
+.help-panel h4 { margin:0 0 6px; font-family:var(--label); font-size:11px;
+                 letter-spacing:.1em; text-transform:uppercase; color:var(--pencil); }
+.help-panel ol, .help-panel ul { margin:0 0 14px; padding-left:20px; }
+.help-panel li { margin-bottom:5px; }
+.help-panel .k { font-family:var(--text); font-size:12px;
+                 background:var(--sheet); border:1px solid var(--rule-2);
+                 border-radius:2px; padding:1px 5px; }
+.help-panel .est { font-weight:700; }
+.help-panel .est-r { color:var(--red); }
+.help-panel .est-b { color:var(--blue); }
+.help-panel .est-g { color:var(--pencil); }
+body[data-ayudas="off"] .help-panel { display:none; }
+
+/* invitacion del recorrido guiado (primera visita) */
+.tour-ask { border:1px solid var(--blue); border-left-width:3px; border-radius:3px;
+            background:var(--blue-soft); padding:13px 15px; margin:0 0 18px;
+            font-family:var(--ui); font-size:13px; color:var(--graphite);
+            display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+.tour-ask p { margin:0; flex:1 1 320px; line-height:1.5; }
+.tour-ask .btn { flex:0 0 auto; }
+
+/* recorrido guiado: resalta un control y explica */
+.tour-mask { position:fixed; inset:0; background:rgba(var(--shadow),.55); z-index:90; }
+.tour-hi { position:absolute; z-index:91; border:2px solid var(--blue);
+           border-radius:3px; box-shadow:0 0 0 4px rgba(29,78,122,.25);
+           pointer-events:none; transition:all .16s; }
+.tour-box { position:absolute; z-index:92; width:min(330px,calc(100vw - 32px));
+            background:var(--sheet); border:1px solid var(--graphite); border-radius:3px;
+            box-shadow:0 6px 26px rgba(var(--shadow),.3); padding:14px 16px;
+            font-family:var(--ui); font-size:13px; color:var(--graphite); line-height:1.55; }
+.tour-box h5 { margin:0 0 7px; font-family:var(--label); font-size:11px;
+               letter-spacing:.1em; text-transform:uppercase; color:var(--blue); }
+.tour-box p { margin:0 0 12px; }
+.tour-nav { display:flex; gap:9px; align-items:center; }
+.tour-nav .tour-n { margin-left:auto; font-family:var(--text); font-size:11.5px;
+                    color:var(--pencil); }
+
+input[type=text], input[type=password], input[type=number], select {
+  width:100%; min-width:0; padding:9px 11px;
+  border:1px solid var(--field-border); border-radius:2px; background:var(--sheet);
+  font-family:var(--ui); font-size:13.5px; color:var(--graphite);
+}
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, select:focus { outline:none; border-color:var(--graphite);
+                                       box-shadow:inset 0 -2px 0 var(--graphite); }
+input[type=file] { font-family:var(--ui); font-size:13px; color:var(--pencil); }
+input[type=file]::file-selector-button {
+  padding:8px 15px; margin-right:11px; cursor:pointer;
+  background:var(--sheet); color:var(--graphite);
+  border:1px solid var(--graphite); border-radius:2px;
+  font-family:var(--label); font-size:11.5px; letter-spacing:.09em;
+  text-transform:uppercase; font-weight:600;
+}
+input[type=file]::file-selector-button:hover { background:var(--paper); }
+
+/* Casillas como botones que se quedan pulsados: el check de 13 px era difícil
+   de acertar. El <input> sigue ahí (teclado, lector de pantalla, .checked y
+   'change' no cambian), solo que invisible; el botón entero es el blanco.
+   Pulsado = relleno oscuro con ✓; suelto = blanco con un círculo vacío.
+   Contraste AA: graphite/sheet 18.1 · sheet/graphite 18.1 · borde pencil
+   sobre paper 5.5 · desactivado pencil-2/sheet-2 5.3 · .l-tag pulsado 11.7. */
+.s-check, .v-multi label {
+  position:relative; display:inline-flex; align-items:center; gap:8px;
+  min-height:36px; padding:7px 15px 7px 11px; box-sizing:border-box;
+  border:1px solid var(--pencil); border-radius:999px;
+  background:var(--sheet); color:var(--graphite); cursor:pointer; user-select:none;
+  font-family:var(--ui); font-size:13px; line-height:1.3; text-transform:none; letter-spacing:0;
+  transition:background .12s ease, color .12s ease, border-color .12s ease;
+}
+.s-check > input[type=checkbox], .s-check > input[type=radio], .v-multi label > input[type=checkbox] {
+  position:absolute; opacity:0; width:1px; height:1px; margin:0; pointer-events:none;
+}
+.s-check::before, .v-multi label::before {
+  content:''; flex:none; width:16px; height:16px; box-sizing:border-box;
+  border:1.5px solid var(--pencil); border-radius:50%;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:11px; font-weight:700; line-height:1;
+}
+.s-check:hover, .v-multi label:hover { background:var(--sheet-2); border-color:var(--graphite); }
+.s-check:has(> input:checked), .v-multi label:has(> input:checked) {
+  background:var(--graphite); color:var(--sheet); border-color:var(--graphite);
+}
+.s-check:has(> input:checked):hover, .v-multi label:has(> input:checked):hover { background:var(--graphite-hover); }
+.s-check:has(> input:checked)::before, .v-multi label:has(> input:checked)::before {
+  content:'✓'; background:var(--sheet); color:var(--graphite); border-color:var(--sheet);
+}
+/* «Todos» con algunos sí y otros no: a medias. */
+.v-multi label:has(> input[data-mixto]) { background:var(--sheet-2); }
+.v-multi label:has(> input[data-mixto])::before { content:'–'; color:var(--graphite); }
+.s-check:has(> input:focus-visible), .v-multi label:has(> input:focus-visible) {
+  outline:2px solid var(--blue); outline-offset:2px;
+}
+.s-check:has(> input:disabled), .v-multi label:has(> input:disabled) {
+  cursor:not-allowed; background:var(--sheet-2); color:var(--pencil-2); border-color:var(--rule);
+}
+.v-multi label:has(> input:checked) .l-tag { color:var(--pencil-on-ink); }
+
+.btn {
+  appearance:none; cursor:pointer; border-radius:2px;
+  font-family:var(--label); letter-spacing:.1em; text-transform:uppercase; font-weight:600;
+  border:1px solid var(--graphite); background:var(--sheet); color:var(--graphite);
+  padding:8px 15px; font-size:11.5px;
+}
+.btn:hover { background:var(--paper); }
+.btn-go { background:var(--graphite); color:var(--paper); padding:11px 30px; font-size:13px; }
+.btn-go:hover { background:var(--graphite-hover); }
+.btn:disabled { cursor:progress; border-color:var(--rule); background:var(--sheet-2);
+                color:var(--pencil-2); }
+
+.s-status { font-family:var(--ui); font-size:13px; color:var(--pencil);
+            padding-top:12px; white-space:pre-wrap; }
+.s-status.err { color:var(--red); }
+/* Informe Word: una línea aparte bajo el estado. Tiene su propio ciclo (tarda
+   un par de minutos: abre todos los documentos del juego) y no debe pisar el
+   mensaje de la comparación. */
+.s-informe { font-family:var(--ui); font-size:13px; color:var(--pencil);
+             padding-top:6px; white-space:pre-wrap; }
+.s-informe:empty { display:none; }
+.s-informe.err { color:var(--red); }
+.s-informe.ok  { color:var(--graphite); }
+.s-informe a { color:var(--blue); font-weight:600; text-underline-offset:3px; }
+.s-informe a:hover { color:var(--graphite); }
+.s-status.ok  { color:var(--graphite); }
+/* Estado OCUPADO: elegir un juego dispara varias peticiones (resolver el codigo,
+   listar Drive, abrir el zip) y la pagina se quedaba muda mientras trabajaba, sin
+   nada que indicara que estaba pasando algo (reportado 2026-09-08). El punto gira
+   solo cuando hay trabajo en curso. `currentColor` lo ata al color del texto, asi
+   que hereda el contraste ya verificado de --pencil (5.51 sobre --paper, AA). */
+.s-status.busy::before, .s-informe.busy::before {
+  content:""; display:inline-block; width:10px; height:10px; margin-right:7px;
+  vertical-align:baseline;
+  border:2px solid currentColor; border-top-color:transparent; border-radius:50%;
+  animation:sp-spin .7s linear infinite;
+}
+@keyframes sp-spin { to { transform:rotate(360deg); } }
+/* Quien pide no ver animaciones tampoco las ve aca: el punto se queda quieto y
+   el texto sigue diciendo lo mismo. */
+@media (prefers-reduced-motion:reduce) {
+  .s-status.busy::before, .s-informe.busy::before { animation:none; }
+}
+
+/* ----------------------------------------------------------------- veredicto */
+/* Lo primero que hay que saber: cuántas líneas piden revisión. */
+.v-line {
+  display:flex; align-items:baseline; gap:18px; flex-wrap:wrap;
+  padding:22px 0 16px;
+}
+.v-count {
+  font-family:var(--label); font-size:44px; line-height:.9; font-weight:600;
+  letter-spacing:-.01em; font-variant-numeric:tabular-nums;
+}
+.v-count.hit { color:var(--red); }
+.v-count.clean { color:var(--graphite); }
+.v-what {
+  font-family:var(--label); font-size:12.5px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--pencil); max-width:15ch; line-height:1.3;
+}
+.v-ctx { flex:1 1 260px; font-size:12.5px; color:var(--pencil); line-height:1.6;
+         align-self:flex-end; }
+.v-ctx b { color:var(--graphite); font-weight:600; }
+
+/* --------------------------------------------------------------- pestañas */
+.r-bar {
+  position:sticky; top:0; z-index:5; background:var(--paper);
+  border-bottom:1px solid var(--graphite);
+  display:flex; align-items:flex-end; justify-content:space-between;
+  gap:12px 24px; flex-wrap:wrap;
+}
+.r-tabs { display:flex; flex-wrap:wrap; }
+.r-tab {
+  appearance:none; background:none; border:0; border-bottom:2px solid transparent;
+  margin-bottom:-1px; padding:9px 14px 8px; cursor:pointer;
+  font-family:var(--label); font-size:12px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--pencil); display:inline-flex; align-items:center; gap:8px; white-space:nowrap;
+  transition:color .1s ease, border-color .1s ease;
+}
+.r-tab:hover { color:var(--graphite); }
+.r-tab[aria-selected="true"] { color:var(--graphite); border-bottom-color:var(--graphite); }
+.r-tab-n { font-size:11.5px; color:var(--pencil-2); font-variant-numeric:tabular-nums; }
+.r-tab[aria-selected="true"] .r-tab-n { color:var(--pencil); }
+.r-tab-err {
+  font-size:11px; font-weight:600; font-variant-numeric:tabular-nums;
+  color:var(--red); border:1px solid var(--red); border-radius:2px; padding:0 5px;
+}
+
+.r-tools { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:0 0 7px; }
+.r-tools input[type=text] { width:230px; padding:6px 9px; font-size:12.5px; }
+.r-stat { font-family:var(--label); font-size:11.5px; letter-spacing:.08em;
+          text-transform:uppercase; color:var(--pencil-2);
+          font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+/* ------------------------------------------------------------------ filas */
+.r-row {
+  display:grid; grid-template-columns:44px 1fr; align-items:start;
+  border-bottom:1px solid var(--rule-2); background:var(--sheet);
+  padding:9px 14px 9px 0;
+}
+.r-row.hidden { display:none; }
+.r-row:hover { background:var(--sheet-2); }
+.r-idx {
+  font-family:var(--label); font-size:11.5px; color:var(--pencil-2);
+  font-variant-numeric:tabular-nums; text-align:right; padding:2px 12px 0 0;
+}
+.r-main { min-width:0; }
+
+/* Marca al margen: el color vive acá y en ningún otro lado de la fila. */
+.r-row.is-flag { box-shadow:inset 4px 0 0 var(--red); }
+.r-row.is-info { box-shadow:inset 4px 0 0 var(--blue); }
+.r-row.is-quiet { box-shadow:inset 4px 0 0 var(--rule); }
+
+.r-head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+.r-mark {
+  font-family:var(--label); font-size:11px; letter-spacing:.12em;
+  text-transform:uppercase; font-weight:600; white-space:nowrap;
+}
+.r-mark.flag { color:var(--red); }
+.r-mark.info { color:var(--blue); }
+.r-mark.quiet { color:var(--pencil-2); font-weight:400; }
+.r-key {
+  font-family:var(--text); font-size:11px; color:var(--pencil-2);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;
+}
+.r-copy {
+  margin-left:auto; appearance:none; background:none; cursor:pointer;
+  border:1px solid var(--rule); border-radius:2px; padding:2px 8px;
+  font-family:var(--label); font-size:10.5px; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--pencil);
+  opacity:0; transition:opacity .1s ease;
+}
+.r-row:hover .r-copy, .r-copy:focus-visible { opacity:1; }
+.r-copy:hover { border-color:var(--graphite); color:var(--graphite); }
+.r-copy.done { border-color:var(--graphite); color:var(--graphite); opacity:1; }
+
+/* El lema: la línea inglesa que identifica de qué regla se trata. */
+/* Un solo margen de texto: el lema y los dos testigos arrancan en el mismo
+   borde izquierdo (62px = 52 de la columna de etiquetas + 10 de gap). La marca y
+   el número quedan colgando a la izquierda, como en un aparato crítico. */
+.r-lemma {
+  margin:4px 0 0; padding-left:62px;
+  font-family:var(--ui); font-size:12.5px; color:var(--pencil);
+  line-height:1.45; overflow-wrap:break-word;
+}
+
+/* Fila de una sola línea: lo que coincide y el inventario. Es la mayoría del
+   informe, así que ocupa lo mínimo y no lleva color. */
+.r-one { display:flex; align-items:baseline; gap:16px; }
+/* El texto verificado es el del idioma, asi que va con la fuente de comparacion
+   (Consolas + reservas por escritura) y no con la de interfaz: es el mismo texto
+   que se lee en los hallazgos, y tiene que verse igual. */
+.r-one .r-lemma { padding-left:0; margin:0; flex:1 1 auto; color:var(--graphite);
+                  font-family:var(--text); font-size:13px; }
+/* El ingles queda como referencia para ubicar la regla: gris, recortado y sin
+   robarle sitio al texto que importa. */
+.r-one .r-ref {
+  flex:0 1 auto; max-width:34%; min-width:0;
+  font-family:var(--ui); font-size:11.5px; color:var(--pencil);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.r-one .r-mark { margin-left:auto; white-space:nowrap; }
+@media (max-width:720px){ .r-one .r-ref { display:none; } }
+
+/* Los testigos: mismo margen izquierdo, misma fuente, mismo tamaño. Es lo único
+   que hace visible una diferencia de un carácter. */
+.r-wit { display:grid; grid-template-columns:52px 1fr; gap:10px; margin-top:5px; }
+.r-wit-lab {
+  font-family:var(--label); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--pencil-2); text-align:right; padding-top:3px; white-space:nowrap;
+}
+.r-wit-txt {
+  font-family:var(--text); font-size:15px; line-height:1.55; color:var(--graphite);
+  white-space:pre-wrap; overflow-wrap:break-word; min-width:0;
+}
+.r-wit-txt.void { font-family:var(--ui); font-size:13px; color:var(--red); font-style:italic; }
+
+/* Marcas de corrección: sin rellenos de color. Un fondo detrás de un signo
+   combinante tailandés lo esconde en vez de mostrarlo; una raya y un subrayado
+   no tocan el glifo. */
+.d-out { color:var(--red); text-decoration:line-through;
+         text-decoration-thickness:1px; }
+.d-in  { color:var(--graphite); font-weight:700;
+         border-bottom:2px solid var(--red); }
+/* Modo POR LADOS: cada línea trae su propio texto y se subraya lo que difiere.
+   Sin relleno de color a propósito — un fondo detrás de un signo combinante
+   tailandés lo tapa; un subrayado no toca el glifo. */
+.d-mark { font-weight:700; border-bottom:2px solid var(--red); }
+
+/* ---- Paso 1: verificación de la traducción (verificador.py, DeepSeek) ----
+   Mismos lápices que el informe: rojo = error, azul = revisar/informativo.
+   Contraste medido (WCAG, AA ≥ 4.5): graphite/sheet 18.1, pencil/sheet 7.1,
+   red/sheet 6.0, blue/sheet 8.7, blue/blue-soft 7.5, graphite/blue-soft 15.8,
+   y sobre el papel: red 4.7, pencil 5.5, blue 6.8, graphite 14.2. */
+.v-paso-tit { font-family:var(--label); font-size:12px; letter-spacing:.09em;
+              text-transform:uppercase; color:var(--graphite); font-weight:600; }
+.v-panel { border-bottom:1px solid var(--rule); padding:16px 0 22px; }
+.v-panel[hidden] { display:none; }
+.v-cab { display:flex; gap:16px; flex-wrap:wrap; align-items:baseline;
+         font-family:var(--ui); font-size:13px; color:var(--pencil); margin-bottom:12px; }
+.v-cab strong { color:var(--graphite); font-family:var(--label); font-size:13px;
+                letter-spacing:.06em; text-transform:uppercase; }
+.v-n { font-weight:700; }
+.v-n.err { color:var(--red); }
+.v-n.rev { color:var(--blue); }
+.v-filtro { margin-left:auto; display:flex; gap:12px; }
+.v-fila { background:var(--sheet); border:1px solid var(--rule-2); border-radius:2px;
+          padding:12px 14px; margin-bottom:8px; box-shadow:inset 4px 0 0 var(--blue); }
+.v-fila.err { box-shadow:inset 4px 0 0 var(--red); }
+.v-fila.ok  { box-shadow:inset 4px 0 0 var(--rule); }
+.v-sec { font-family:var(--label); font-size:11px; letter-spacing:.09em;
+         text-transform:uppercase; color:var(--pencil); margin-bottom:6px; }
+.v-par { display:grid; grid-template-columns:110px 1fr; gap:4px 12px;
+         font-family:var(--text); font-size:13px; color:var(--graphite); }
+.v-par > .v-l { font-family:var(--label); font-size:11px; letter-spacing:.08em;
+                text-transform:uppercase; color:var(--pencil); padding-top:2px; }
+.v-par .v-corr { background:var(--blue-soft); padding:1px 4px; border-radius:2px; }
+.v-hall { margin:8px 0 0; padding-left:18px; font-family:var(--ui); font-size:13px;
+          color:var(--graphite); }
+.v-hall li { margin-bottom:3px; }
+.v-tipo { font-family:var(--label); font-size:11px; letter-spacing:.08em; font-weight:700;
+          text-transform:uppercase; color:var(--blue); margin-right:6px; }
+.v-tipo.err { color:var(--red); }
+.v-aviso { font-family:var(--ui); font-size:12.5px; color:var(--red); margin-top:6px; }
+.v-dec { display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-top:10px;
+         font-family:var(--ui); font-size:13px; color:var(--graphite); }
+.v-dec label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+.v-dec input { accent-color:var(--graphite); }
+/* Verificación guardada / aprobada. Aprobada = la zona se pliega y el botón
+   queda bloqueado hasta marcar «Revisitar». Contraste (WCAG AA ≥ 4.5):
+   graphite/sheet 18.1, pencil/sheet 7.1, blue/sheet 8.7, red/sheet 6.0. */
+.v-guardada { background:var(--sheet); border:1px solid var(--rule); border-left:4px solid var(--blue);
+  padding:12px 14px; margin:12px 0; font-family:var(--ui); font-size:13px; color:var(--graphite); }
+.v-guardada.aprobada { border-left-color:var(--graphite); }
+.v-guardada p { margin:0 0 8px; }
+.v-guardada ul { margin:4px 0 8px; padding-left:18px; }
+.v-guardada li { margin:3px 0; }
+.v-guardada a, button.v-link { color:var(--blue); font-weight:600; text-underline-offset:3px; }
+button.v-link { background:none; border:0; padding:0; font:inherit; font-weight:600; cursor:pointer;
+  text-decoration:underline; }
+.v-cambios { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:12.5px; }
+.v-cambios th, .v-cambios td { border:1px solid var(--rule-2); padding:4px 6px; text-align:left;
+  vertical-align:top; color:var(--graphite); }
+.v-cambios th { font-family:var(--label); font-weight:600; color:var(--pencil); }
+details.v-filas > summary { cursor:pointer; font-family:var(--ui); font-size:13px; color:var(--blue);
+  font-weight:600; margin:8px 0; }
+/* Paso 2 en modo verificado: varios verificados a la vez (o todos). */
+.v-multi { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;
+  font-family:var(--ui); font-size:13px; color:var(--graphite); }
+.v-multi[hidden] { display:none; }
+.v-multi .v-todas { font-weight:600; margin-right:8px; }
+/* Comparar bloqueado: aria-disabled (no disabled) para que el globo que
+   explica por qué se vea al pasar el mouse o con el teclado. */
+.btn-wrap { position:relative; display:inline-block; }
+.btn[aria-disabled="true"], .btn-go[aria-disabled="true"]:hover {
+  cursor:not-allowed; border-color:var(--rule); background:var(--sheet-2); color:var(--pencil-2); }
+.btn-pop { position:absolute; right:0; bottom:calc(100% + 8px); width:max-content; max-width:320px;
+  z-index:40; background:var(--graphite); color:var(--sheet); font-family:var(--ui); font-size:12.5px;
+  line-height:1.5; text-align:left; padding:8px 11px; border-radius:3px;
+  box-shadow:0 3px 12px rgba(var(--shadow),.26); opacity:0; visibility:hidden; transition:opacity .1s;
+  pointer-events:none; }
+.btn-wrap[data-bloq]:hover > .btn-pop, .btn-wrap[data-bloq]:focus-within > .btn-pop { opacity:1; visibility:visible; }
+/* Resultados de varios verificados: uno por pestaña. */
+.m-res { display:flex; gap:8px; flex-wrap:wrap; padding:12px 0 0; }
+.m-res[hidden] { display:none; }
+.m-res .btn[aria-selected="true"] { background:var(--graphite); color:var(--paper); }
+/* Pestañas de la revisión: 1 · Verificaciones, 2 · Comparativa. El panel de
+   arriba elige juego, idiomas y opciones; cada pestaña es una etapa. */
+.w-tabs { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--rule); margin-top:6px; }
+.w-pan[hidden] { display:none; }
+.v-top { margin-top:0; justify-content:flex-end; }
+.v-top label.v-aprob { display:flex; gap:8px; align-items:center; font-family:var(--ui);
+  font-size:13px; color:var(--graphite); }
+.v-top label.v-aprob input { width:200px; padding:6px 9px; font-size:13px; }
+/* Lista de idiomas en verificación: uno por fila con su estado.
+   graphite/sheet 18.1, graphite/paper 14.2, pencil/paper 5.5. */
+.l-lista { margin:12px 0 4px; font-family:var(--ui); font-size:13px; color:var(--graphite); }
+.l-fila { display:grid; grid-template-columns:minmax(120px,170px) minmax(0,1fr) minmax(0,1.3fr) auto;
+  gap:4px 14px; align-items:center; padding:8px 10px 8px 14px; border-bottom:1px solid var(--rule);
+  box-shadow:inset 3px 0 0 var(--rule); }
+.l-fila.ok { box-shadow:inset 3px 0 0 var(--graphite); }
+.l-fila.err { box-shadow:inset 3px 0 0 var(--red); }
+.l-fila.busy { box-shadow:inset 3px 0 0 var(--blue); }
+.l-fila.activa { background:var(--sheet); }
+.l-id { font-weight:600; }
+.l-doc { color:var(--pencil); overflow-wrap:anywhere; }
+.l-fila .btn { padding:5px 12px; }
+@media (max-width:720px){ .l-fila { grid-template-columns:1fr auto; } .l-doc, .l-est { grid-column:1 / -1; } }
+.c-lista { margin:6px 0 0; padding-left:18px; font-family:var(--ui); font-size:13px; color:var(--graphite); }
+.c-lista li { margin:3px 0; }
+.c-lista .c-no { font-weight:600; }
+.l-tag { color:var(--pencil); }
+/* Bandeja de notificaciones (abajo a la derecha): informe Word listo,
+   documento verificado y su reporte. paper/graphite 14.2, sheet/red 6.0. */
+.n-tray { position:fixed; right:18px; bottom:18px; z-index:60; font-family:var(--ui); }
+.n-btn { appearance:none; background:var(--graphite); color:var(--paper); border:0; border-radius:2px;
+  padding:9px 14px; font-family:var(--label); font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+  font-weight:600; cursor:pointer; box-shadow:0 2px 10px rgba(var(--shadow),.25); }
+.n-btn:hover { background:var(--graphite-hover); }
+.n-cnt { display:inline-block; min-width:18px; margin-left:6px; padding:1px 5px; border-radius:9px;
+  background:var(--red); color:var(--sheet); font-size:11px; text-align:center; }
+.n-cnt[hidden] { display:none; }
+.n-panel { position:absolute; right:0; bottom:calc(100% + 8px); width:min(390px, calc(100vw - 36px));
+  max-height:60vh; overflow:auto; background:var(--sheet); border:1px solid var(--rule);
+  box-shadow:0 6px 24px rgba(var(--shadow),.22); }
+.n-panel[hidden] { display:none; }
+.n-cab { display:flex; justify-content:space-between; align-items:center; padding:9px 12px;
+  border-bottom:1px solid var(--rule); font-family:var(--label); font-size:12px; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--pencil); }
+.n-item { padding:10px 12px 10px 14px; border-bottom:1px solid var(--rule-2); font-size:13px;
+  color:var(--graphite); box-shadow:inset 3px 0 0 var(--rule); }
+.n-item.ok { box-shadow:inset 3px 0 0 var(--graphite); }
+.n-item.err { box-shadow:inset 3px 0 0 var(--red); }
+.n-item.busy { box-shadow:inset 3px 0 0 var(--blue); }
+.n-t { font-weight:600; }
+.n-links { margin-top:4px; display:flex; gap:14px; flex-wrap:wrap; }
+.n-links a { color:var(--blue); font-weight:600; text-underline-offset:3px; }
+.n-h { color:var(--pencil); font-size:11.5px; margin-top:3px; }
+.n-vacio { margin:0; padding:12px; color:var(--pencil); font-size:13px; }
+.v-edit { width:100%; min-height:54px; margin-top:8px; font-family:var(--text); font-size:13px;
+          color:var(--graphite); background:var(--sheet); border:1px solid var(--field-border);
+          border-radius:2px; padding:6px 8px; box-sizing:border-box; }
+.v-edit[hidden] { display:none; }
+.v-pie { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+/* Modo verificado: quién aprueba (solo con el modo marcado). Los colores son
+   los ya medidos arriba (graphite/sheet 18.1, pencil/papel 5.5). */
+.v-pie label.v-aprob { display:flex; gap:8px; align-items:center; font-family:var(--ui);
+                       font-size:13px; color:var(--graphite); }
+.v-pie label.v-aprob input { width:200px; padding:6px 9px; font-size:13px; }
+#modoVerifPasos[hidden] { display:none; }
+#modoVerifPasos b { color:var(--graphite); }
+
+/* ------------------------------------------------ fuentes con un click */
+/* Los dos testigos del informe a un click: el documento en Drive y el info.json
+   que se comparó. Abren en pestaña aparte para no perder el informe. */
+.v-links { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 14px;
+           font-family:var(--ui); font-size:12.5px; color:var(--pencil); }
+.v-links a { color:var(--blue); font-weight:600; text-underline-offset:3px; }
+.v-links a:hover { color:var(--graphite); }
+.v-links .v-lk { font-family:var(--label); font-size:10.5px; letter-spacing:.1em;
+                 text-transform:uppercase; color:var(--pencil); margin-right:6px; }
+
+/* ------------------------------------------- el trozo real del info.json */
+/* Cada hallazgo puede abrir el bloque del info.json del que salió, tal cual
+   viene en el archivo, con el valor que el motor leyó resaltado. Así se ve si
+   el aviso es verdad sin abrir el archivo y buscar a mano. */
+.r-zbtn { appearance:none; background:none; cursor:pointer;
+  border:1px solid var(--rule); border-radius:2px; padding:2px 8px;
+  font-family:var(--label); font-size:10.5px; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--blue); }
+.r-zbtn:hover, .r-zbtn[aria-expanded="true"] { border-color:var(--blue); }
+.r-zona { margin:8px 0 2px 62px; border:1px solid var(--rule);
+          border-left:3px solid var(--blue); background:var(--sheet-2); }
+.r-zona[hidden] { display:none; }
+.r-zona-h { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline;
+            padding:6px 10px; border-bottom:1px solid var(--rule-2);
+            font-family:var(--ui); font-size:12px; color:var(--pencil); }
+.r-zona-h code { font-family:var(--text); font-size:12px; color:var(--graphite); }
+.r-zona-h a { color:var(--blue); font-weight:600; margin-left:auto; }
+.r-zona-aviso { padding:6px 10px; font-family:var(--ui); font-size:12px;
+                color:var(--blue); border-bottom:1px solid var(--rule-2); }
+.r-zona pre { margin:0; padding:8px 10px; max-height:340px; overflow:auto;
+  font-family:var(--text); font-size:12.5px; line-height:1.55; color:var(--graphite);
+  white-space:pre-wrap; overflow-wrap:anywhere; }
+.r-note a { color:var(--blue); font-weight:600; }
+.j-k { color:var(--blue); }
+.j-p { color:var(--pencil); }
+/* El valor que corresponde a la fila: borde rojo, sin relleno detrás del glifo
+   (mismo criterio que el diff: un fondo tapa las marcas combinantes). */
+.j-hit { color:var(--graphite); font-weight:700; outline:2px solid var(--red);
+         outline-offset:1px; border-radius:1px; }
+@media (max-width:720px){ .r-zona { margin-left:0; } }
+
+/* Las dos formas se dibujan siempre y se muestra una: cambiar de modo no tiene
+   que volver a comparar nada ni perder el filtro ni la pestaña. */
+#content[data-vista="lados"]  .w-inline { display:none; }
+#content[data-vista="inline"] .w-lados  { display:none; }
+
+.r-vista { display:inline-flex; border:1px solid var(--rule); border-radius:2px;
+           overflow:hidden; }
+.r-vista button {
+  appearance:none; border:0; background:var(--sheet); cursor:pointer;
+  padding:5px 10px; font-family:var(--label); font-size:10.5px;
+  letter-spacing:.09em; text-transform:uppercase; color:var(--pencil);
+}
+.r-vista button + button { border-left:1px solid var(--rule); }
+.r-vista button:hover { color:var(--graphite); }
+.r-vista button[aria-pressed="true"] { background:var(--graphite); color:var(--paper); }
+
+/* FIRMA DE LA PÁGINA — el inspector de caracteres.
+   El hallazgo del 2026-09-02 fue "raya corta contra guion", invisible a 13px en
+   una fuente proporcional. Cuando la diferencia es un carácter ambiguo, la
+   página lo NOMBRA en vez de dejar que lo adivines. */
+.r-note {
+  display:flex; gap:9px; align-items:baseline; flex-wrap:wrap;
+  margin:7px 0 0 62px; padding:5px 9px;
+  background:var(--red-soft); border-left:2px solid var(--red);
+  font-family:var(--ui); font-size:12px; color:var(--graphite); line-height:1.5;
+}
+.r-note.info { background:var(--blue-soft); border-left-color:var(--blue); }
+/* Aviso de estructura no reconocida: va ANTES del informe porque invalida todo
+   lo que viene abajo. Mismo rojo que "hay que revisar": el rojo es el color de
+   "esto no está bien" y no se añade un tercero a la paleta, que está pensada
+   con un solo color de alarma. */
+.r-note.aviso { margin:0 0 14px; padding:9px 11px; font-size:12.5px; }
+.r-note.aviso .r-note-k { color:var(--red); }
+.r-note-k { font-family:var(--label); font-size:10.5px; letter-spacing:.1em;
+            text-transform:uppercase; color:var(--pencil); white-space:nowrap; }
+.r-cp { font-family:var(--text); font-size:12.5px; }
+.r-cp b { font-weight:700; }
+.r-cp-code { color:var(--pencil); font-size:11.5px; }
+
+.r-empty { padding:26px 4px; font-size:13px; color:var(--pencil); }
+
+/* Sin animación de entrada a propósito: esta página se abre muchas veces por día
+   y sobre informes de decenas de filas. Lo único que se mueve es lo que responde a
+   una acción (el botón de copiar al pasar el cursor). */
+
+@media (max-width:640px) {
+  .wrap { padding:0 14px 48px; }
+  .r-row { grid-template-columns:30px 1fr; padding-right:8px; }
+  .r-wit { grid-template-columns:1fr; gap:0; }
+  .r-wit-lab { text-align:left; padding-top:4px; }
+  /* sin columna de etiquetas no hay con qué alinear: se quita el sangrado */
+  .r-lemma { padding-left:0; }
+  .r-note { margin-left:0; }
+  .r-wit-txt { font-size:14px; }
+  .v-count { font-size:36px; }
+  .r-tools input[type=text] { width:100%; }
+}
+
+/* ------------------------------------------------ estado del sistema
+   Verde y ámbar solo aquí y en Entregables (estado de una cosa, no hallazgos).
+   Contraste AA medido: verde 6.51 sobre sheet y 5.69 sobre su fondo suave;
+   ámbar 6.39 y 5.60; el rojo de siempre 5.27 sobre red-soft. Los puntos son
+   gráficos: >= 3 sobre el papel (verde 5.09, ámbar 4.99, rojo 4.72).
+   --green y --amber están en :root. */
+.sis-btn { appearance:none; cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+  align-self:center; border:1px solid var(--graphite); border-radius:2px; background:var(--sheet);
+  color:var(--graphite); font-family:var(--label); font-size:11.5px; font-weight:600;
+  letter-spacing:.1em; text-transform:uppercase; padding:6px 12px; }
+.sis-btn:hover { background:var(--sheet-2); }
+.sis-dot { width:10px; height:10px; border-radius:50%; background:var(--pencil-2); flex:none; }
+.sis-dot[data-color="verde"] { background:var(--green); }
+.sis-dot[data-color="ambar"] { background:var(--amber); }
+.sis-dot[data-color="rojo"]  { background:var(--red); }
+.sis-panel { margin:16px 0 0; border:1px solid var(--graphite); border-radius:3px; background:var(--sheet); }
+.sis-cab { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 14px;
+  border-bottom:1px solid var(--rule); }
+.sis-tit { margin:0; flex:1 1 auto; font-family:var(--label); font-size:13px; letter-spacing:.12em;
+  text-transform:uppercase; }
+.sis-lista { list-style:none; margin:0; padding:0; }
+.sis-it { display:grid; grid-template-columns:7.5em 1fr auto; gap:6px 14px; align-items:start;
+  padding:11px 14px; border-bottom:1px solid var(--rule-2); font-size:13px; }
+.sis-it:last-child { border-bottom:0; }
+.sis-est { font-family:var(--label); font-weight:700; font-size:11px; letter-spacing:.1em;
+  text-transform:uppercase; padding:3px 8px; border-radius:2px; justify-self:start; }
+.sis-ok .sis-est    { color:var(--green); background:var(--green-soft); }
+.sis-aviso .sis-est { color:var(--amber); background:var(--amber-soft); }
+.sis-falta .sis-est { color:var(--red); background:var(--red-soft); }
+.sis-txt { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.sis-para, .sis-opc { color:var(--pencil); font-size:12.5px; }
+.sis-opc { font-weight:400; }
+.sis-acc { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+.sis-acc .btn-disc { border-color:var(--rule); color:var(--pencil); }
+.sis-cmd { font-size:12px; color:var(--graphite); max-width:100%; }
+.sis-cmd code { display:block; margin-top:2px; padding:4px 6px; background:var(--sheet-2);
+  border:1px solid var(--rule-2); white-space:pre-wrap; word-break:break-all; }
+.sis-log { grid-column:2 / -1; margin:4px 0 0; padding:8px; background:var(--sheet-2);
+  border:1px solid var(--rule-2); font-family:var(--text); font-size:11.5px; white-space:pre-wrap;
+  max-height:9em; overflow:auto; color:var(--graphite); }
+.sis-msg { padding:8px 14px; font-size:13px; }
+.sis-msg:empty { display:none; }
+.sis-msg.err { color:var(--red); }
+.sis-aviso-top { margin:14px 0 0; padding:10px 14px; border-left:3px solid var(--red);
+  background:var(--red-soft); color:var(--graphite); font-size:13px; }
+.sis-aviso-top .btn { margin-left:8px; }
+@media (max-width:720px){ .sis-it { grid-template-columns:1fr; } .sis-acc { justify-content:flex-start; } }
+
+/* ------------------------------------------------------- 3 · Entregables */
+.e-barra { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end;
+  gap:12px 20px; padding-top:16px; }
+.e-cab { display:flex; flex-direction:column; gap:4px; }
+.e-acc { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; }
+.e-acc .btn { min-height:36px; }
+.e-acc .btn-go { padding:8px 20px; font-size:12px; }
+.e-sep { width:1px; align-self:stretch; background:var(--rule); margin:0 4px; }
+.e-inf { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; margin:14px 0 10px;
+  padding:12px 14px; background:var(--sheet); border:1px solid var(--rule); border-radius:3px; }
+.e-scroll { overflow-x:auto; }
+.e-tab { width:100%; border-collapse:collapse; background:var(--sheet); font-size:13px; }
+.e-tab caption { text-align:left; padding:0 0 6px; caption-side:top; }
+.e-tab th, .e-tab td { border:1px solid var(--rule); padding:7px 10px; text-align:left; vertical-align:top; }
+.e-tab thead th { font-family:var(--label); font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--pencil); background:var(--sheet-2); font-weight:600; }
+.e-tab tbody th { font-weight:600; min-width:9em; }
+.e-lang { font-family:var(--text); font-size:11.5px; color:var(--pencil); font-weight:400; }
+.e-est { display:inline-block; font-family:var(--label); font-weight:700; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase; padding:2px 7px; border-radius:2px; margin-right:6px; }
+.e-lista .e-est { color:var(--green); background:var(--green-soft); }
+.e-desactualizada .e-est, .e-incompleta .e-est { color:var(--amber); background:var(--amber-soft); }
+.e-falta .e-est { color:var(--graphite); background:var(--sheet); border:1px dashed var(--pencil-2); }
+.e-tab a, .e-inf a, .e-trab a { color:var(--blue); font-weight:600; text-underline-offset:3px; }
+.e-tab a:hover, .e-inf a:hover, .e-trab a:hover { color:var(--graphite); }
+.e-f { color:var(--pencil); font-size:12px; font-weight:400; margin-left:8px; white-space:nowrap; }
+.e-mot { display:block; color:var(--pencil); font-size:12px; font-weight:400; margin-top:2px; }
+.e-prov { color:var(--amber); }
+/* «Elegir» una pieza suelta: la píldora de .s-check, más pequeña (mismos colores, AA ya medido arriba). */
+.s-check.e-pick { min-height:26px; padding:3px 10px 3px 7px; gap:5px; font-size:12px; margin:0 6px 4px 0; vertical-align:middle; }
+.s-check.e-pick::before { width:13px; height:13px; font-size:9px; }
+/* Elegir varias: «Elegir todas», por columna y por fila (pulsado = grafito/hoja 18.13); arrastrar sin seleccionar texto.
+   «Sin errores/observaciones»: grafito/hoja 18.13. */
+.s-check.e-pick { user-select:none; }
+.e-elegir { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:0 0 8px; }
+.btn.e-grupo { display:inline-block; min-height:26px; padding:2px 9px; font-size:10.5px; margin-top:5px; }
+.e-elegir .btn.e-grupo { margin-top:0; }
+.btn.e-grupo[aria-pressed="true"] { background:var(--graphite); color:var(--sheet); border-color:var(--graphite); }
+.e-tab thead th .e-grupo { display:block; }
+.e-nada { font-weight:600; color:var(--graphite); white-space:nowrap; }
+.e-trab { margin:12px 0; padding:10px 14px; border:1px solid var(--rule); border-radius:3px;
+  background:var(--sheet); font-size:13px; }
+.e-trab.err { border-color:var(--red); color:var(--red); }
+.e-pasos { margin:8px 0 0; padding-left:20px; color:var(--pencil); }
+.e-p-en_curso { color:var(--graphite); font-weight:600; }
+.e-p-listo { color:var(--green); }
+.e-p-error { color:var(--red); }
+.e-p-interrumpido { color:var(--red); }
+/* 4 · Formato de la ayuda (reglas.js). Contraste AA medido: graphite/paper 14.16, pencil/paper 5.51, amber/paper 4.99,
+   graphite/sheet-2 16.74, pencil/sheet-2 6.51, pencil/sheet 7.06, graphite/sheet 18.13, red/sheet 6.04. */
+.g-idi { margin:16px 0 22px; }
+.g-cab { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; margin-bottom:6px; }
+.g-corto { font-weight:600; color:var(--graphite); }
+.g-lineas { margin:4px 0 8px; padding-left:20px; color:var(--pencil); font-size:12.5px; }
+.g-tab tbody th { background:var(--sheet-2); color:var(--graphite); min-width:12em; }
+.g-id { display:block; font-family:var(--text); font-size:12px; }
+.g-frase { display:block; color:var(--pencil); font-size:12px; font-weight:400; margin-top:2px; }
+.g-txt { font-family:var(--text); font-size:12.5px; word-break:break-word; } .g-obt { color:var(--red); font-weight:600; }
+.g-sr { margin:8px 0 0; padding-left:20px; color:var(--amber); font-size:12.5px; } p.g-sr { padding-left:0; }
