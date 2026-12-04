@@ -1,18 +1,65 @@
-"""Acceso a PostgreSQL (psycopg 3, sin ORM: son cuatro consultas)."""
+"""Acceso a PostgreSQL (psycopg 3, sin ORM: son pocas consultas)."""
+import logging
 import os
+import threading
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+
+log = logging.getLogger("uvicorn.error")
+
+# Migración idempotente: el volumen de producción ya existe y PostgreSQL solo
+# ejecuta db/init/ con el volumen vacío, así que lo nuevo del esquema lo aplica la
+# API en su primera conexión (IF NOT EXISTS: correrla dos veces no hace nada).
+# - juegos.origen: 'importado' (app.importar / semilla) o 'cdn' (bajado del CDN).
+# - textos_juego.version: la versión publicada de la que salió cada archivo. Con el
+#   CDN la clave efectiva es juego + versión + archivo: si el demo publica otra
+#   versión, lo guardado deja de valer y se vuelve a bajar.
+# - descargas_cdn: qué idiomas de qué versión ya están completos en textos_juego.
+_MIGRACION = (
+    "ALTER TABLE juegos ADD COLUMN IF NOT EXISTS origen TEXT NOT NULL DEFAULT 'importado'",
+    "ALTER TABLE juegos ADD COLUMN IF NOT EXISTS tecnologia TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE textos_juego ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT ''",
+    """CREATE TABLE IF NOT EXISTS descargas_cdn (
+           juego_id INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
+           version  TEXT NOT NULL,
+           lang     TEXT NOT NULL,
+           meta     JSONB NOT NULL DEFAULT '{}',   -- url del info.json, versión común...
+           bajado   TIMESTAMPTZ NOT NULL DEFAULT now(),
+           PRIMARY KEY (juego_id, version, lang))""",
+)
+_migrado = False
+_migrado_lock = threading.Lock()
 
 
 def _dsn():
     return os.environ.get("DATABASE_URL", "postgresql://qa:qa@db:5432/comparadorqa")
 
 
+def _migrar(c):
+    global _migrado
+    with _migrado_lock:
+        if _migrado:
+            return
+        with c.transaction():
+            c.execute("SELECT pg_advisory_xact_lock(7331)")   # varias réplicas a la vez
+            for sql in _MIGRACION:
+                c.execute(sql)
+        _migrado = True
+        log.info("Esquema al día (migración idempotente aplicada)")
+
+
 def conectar():
     # connect_timeout corto: si la BD está caída, /api/health responde 503 enseguida.
-    return psycopg.connect(_dsn(), connect_timeout=3, row_factory=dict_row)
+    c = psycopg.connect(_dsn(), connect_timeout=3, row_factory=dict_row)
+    if not _migrado:
+        try:
+            _migrar(c)
+        except Exception:
+            c.close()
+            raise
+    return c
 
 
 def ping():
@@ -41,6 +88,73 @@ def juego(codigo):
         textos = c.execute("SELECT archivo, contenido FROM textos_juego WHERE juego_id = %s",
                            (j["id"],)).fetchall()
         return j, {t["archivo"]: t["contenido"] for t in textos}
+
+
+def juego_por_consulta(q):
+    """Como `resolve_game` del original sobre los juegos guardados: código exacto,
+    nombre exacto o nombre que contiene. (fila, {archivo: json}) o (None, {})."""
+    q = (q or "").strip()
+    if not q:
+        return None, {}
+    with conectar() as c:
+        j = c.execute("""
+            SELECT codigo FROM juegos
+            WHERE lower(codigo) = lower(%(q)s) OR lower(nombre) = lower(%(q)s)
+               OR strpos(lower(nombre), lower(%(q)s)) > 0
+            ORDER BY lower(codigo) = lower(%(q)s) DESC, lower(nombre) = lower(%(q)s) DESC, nombre
+            LIMIT 1""", {"q": q}).fetchone()
+    return juego(j["codigo"]) if j else (None, {})
+
+
+def textos_cdn(codigo, version, lang):
+    """Lo ya bajado del CDN para ese juego, versión e idioma: (fila, {archivo: json},
+    meta) o None si falta (o si se guardó otra versión)."""
+    with conectar() as c:
+        d = c.execute("""
+            SELECT j.id, j.codigo, j.nombre, j.version, d.meta
+            FROM descargas_cdn d JOIN juegos j ON j.id = d.juego_id
+            WHERE j.codigo = %s AND d.version = %s AND d.lang = %s AND j.version = %s""",
+                      (codigo, version, lang, version)).fetchone()
+        if not d:
+            return None
+        textos = c.execute("""SELECT archivo, contenido FROM textos_juego
+                              WHERE juego_id = %s AND version = %s""", (d["id"], version)).fetchall()
+        meta = d.pop("meta")
+        return d, {t["archivo"]: t["contenido"] for t in textos}, meta
+
+
+def guardar_cdn(codigo, nombre, version, tecnologia, lang, archivos, meta, completo=True):
+    """Guarda lo bajado del CDN (caché). Si la versión publicada cambió, lo de la
+    versión anterior se borra. `completo=False` (algo no respondió) guarda los textos
+    pero no marca el idioma como bajado: la próxima vez se vuelve a pedir."""
+    with conectar() as c, c.transaction():
+        j = c.execute("""
+            INSERT INTO juegos (codigo, nombre, version, origen, tecnologia)
+            VALUES (%s, %s, %s, 'cdn', %s)
+            ON CONFLICT (codigo) DO UPDATE SET nombre = EXCLUDED.nombre, origen = 'cdn',
+                tecnologia = EXCLUDED.tecnologia
+            RETURNING id, codigo, nombre, version""",
+                      (codigo, nombre, version, tecnologia)).fetchone()
+        if j["version"] != version:
+            c.execute("DELETE FROM textos_juego WHERE juego_id = %s", (j["id"],))
+            c.execute("DELETE FROM descargas_cdn WHERE juego_id = %s", (j["id"],))
+            c.execute("UPDATE juegos SET version = %s, cargado = now() WHERE id = %s",
+                      (version, j["id"]))
+            j["version"] = version
+        with c.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO textos_juego (juego_id, archivo, contenido, version)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (juego_id, archivo) DO UPDATE
+                   SET contenido = EXCLUDED.contenido, version = EXCLUDED.version""",
+                            [(j["id"], a, Jsonb(v), version) for a, v in sorted(archivos.items())])
+        if completo:
+            c.execute("""
+                INSERT INTO descargas_cdn (juego_id, version, lang, meta) VALUES (%s, %s, %s, %s)
+                ON CONFLICT (juego_id, version, lang) DO UPDATE
+                   SET meta = EXCLUDED.meta, bajado = now()""",
+                      (j["id"], version, lang, Jsonb(meta)))
+        return j
 
 
 def cargar_juego(codigo, nombre, version, archivos):
