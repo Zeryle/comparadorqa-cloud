@@ -1,144 +1,164 @@
-import "./estilo.css";
+/* src/main.js — arranque de la página: catálogo, documentos, comparativa e
+   historial. En el original esto lo repartían main.js, fuentes.js, lote.js y
+   pestanas.js; aquí no hay Drive, verificación con IA ni entregables, así que
+   queda en un solo sitio. La comparativa y el informe están en comparativa.js. */
+import './app.css';
+import './cloud.css';
+import { $, esc, fechaCorta, pestanaVecina, setStatus } from './util.js';
+import { api } from './api.js';
+import { ORIGEN, initFuentes } from './fuentes.js';
+import { initDocs } from './docs.js';
+import { STATUS, alTerminar, initComparativa, pintarCmp, render } from './comparativa.js';
 
-const $ = (id) => document.getElementById(id);
-const ESTADOS = {
-  MATCH: "Coincide", TYPO: "Errata", DIFF: "Distinto", NOT_FOUND: "No está en el juego",
-  GAME_JA_MISSING: "Falta en el juego", GAME_ONLY: "Solo en el juego",
-};
-
-async function api(ruta, opciones) {
-  const r = await fetch(ruta, opciones);
-  const cuerpo = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(cuerpo.detail || `Error ${r.status}`);
-  return cuerpo;
+/* --------------------------------------------------------------- cabecera -- */
+/* «Ayudas»: muestra u oculta las (i) y el bloque de ayuda, como el original
+   (body[data-ayudas] está en app.css). */
+function initAyudas() {
+  const b = $('#ayudasTog');
+  document.body.dataset.ayudas = 'on';
+  b.addEventListener('click', () => {
+    const apagadas = document.body.dataset.ayudas === 'off';
+    document.body.dataset.ayudas = apagadas ? 'on' : 'off';
+    b.setAttribute('aria-pressed', apagadas ? 'true' : 'false');
+  });
 }
 
-function celda(fila, texto, clase) {
-  const td = fila.insertCell();
-  td.textContent = texto ?? "";
-  if (clase) td.className = clase;
-  return td;
+/* ---------------------------------------------------------------- pestañas -- */
+/* 1 · Comparativa y 2 · Historial, con el teclado del original (flechas, Inicio,
+   Fin) y una sola parada de tabulador. */
+const PESTANAS = [['tabCmp', 'panCmp'], ['tabHis', 'panHis']];
+
+function abrirPestana(i, foco) {
+  PESTANAS.forEach(([idT, idP], j) => {
+    const t = $('#' + idT), p = $('#' + idP);
+    t.setAttribute('aria-selected', j === i ? 'true' : 'false');
+    t.tabIndex = j === i ? 0 : -1;
+    p.hidden = j !== i;
+    if (j === i && foco) t.focus();
+  });
+  if (PESTANAS[i][0] === 'tabHis') cargarHistorial();
 }
 
-function resumen(conteos) {
-  return Object.entries(conteos).map(([k, n]) => `${ESTADOS[k] || k}: ${n}`).join(" · ");
+function initPestanas() {
+  PESTANAS.forEach(([idT], i) => $('#' + idT).addEventListener('click', () => abrirPestana(i)));
+  $('.w-tabs').addEventListener('keydown', e => {
+    const i = PESTANAS.findIndex(([idT]) => $('#' + idT).getAttribute('aria-selected') === 'true');
+    const j = pestanaVecina(PESTANAS.length, i, e.key);
+    if (j < 0) return;
+    e.preventDefault();
+    abrirPestana(j, true);
+  });
 }
 
-async function estado() {
-  const caja = $("estado");
-  try {
-    const r = await fetch("/api/health");
-    const e = await r.json();
-    const ok = r.ok && e.db === "ok";
-    caja.textContent = ok ? `API ok · BD ok · ${e.host}` : `API ok · BD ${e.db}`;
-    caja.className = "estado " + (ok ? "ok" : "mal");
-  } catch {
-    caja.textContent = "API sin respuesta";
-    caja.className = "estado mal";
+/* --------------------------------------------------------------- historial -- */
+/* Cada comparación se guardó en PostgreSQL (tablas comparaciones y filas). El
+   resumen trae los conteos; el detalle, las filas. Se vuelven a la forma que
+   devuelve /api/compare para pintarlas con el mismo render() del informe. */
+const ORDEN = ['MATCH', 'TYPO', 'DIFF', 'NOT_FOUND', 'GAME_JA_MISSING', 'GAME_ONLY'];
+
+function conteosTexto(c) {
+  return ORDEN.filter(k => c && c[k]).map(k => (STATUS[k] ? STATUS[k].label : k) + ' ' + c[k]).join(' · ');
+}
+
+function comoResultado(c) {
+  const d = {
+    counts: c.conteos || {},
+    results: (c.filas || []).map(f => ({
+      section: f.seccion, en: f.en, doc_ja: f.doc_texto, game_ja: f.juego_texto,
+      status: f.estado, game_key: f.clave,
+    })),
+    meta: { game: c.juego, name: c.nombre, lang: c.lang, mode: 'historial',
+            pairs: c.pares, enlaces: {} },
+    avisos: [],
+  };
+  if (c.sin_revisar) {
+    d.sin_revisar = { que_es: 'Se guardó sin revisar: el documento tiene menos pares que el mínimo',
+                      detalle: c.pares + ' pares' };
   }
-}
-
-let juegos = [];
-let nombresIdioma = {};
-
-function cargarIdiomas() {
-  const j = juegos.find((x) => x.codigo === $("juego").value);
-  const sel = $("lang");
-  const previo = sel.value;
-  sel.replaceChildren(new Option("Por el nombre del archivo", ""),
-    ...(j?.idiomas || []).filter((l) => l !== "eng").map((l) => new Option(nombresIdioma[l] || l, l)));
-  sel.value = [...sel.options].some((o) => o.value === previo) ? previo : "";
-}
-
-async function cargarJuegos() {
-  const sel = $("juego");
-  try {
-    [juegos, nombresIdioma] = await Promise.all([api("/api/juegos"), api("/api/idiomas")]);
-    sel.replaceChildren(...juegos.map((j) => new Option(
-      `${j.nombre} · ${j.codigo} v${j.version} (${j.idiomas.length} idiomas)`, j.codigo)));
-    cargarIdiomas();
-  } catch (e) {
-    $("mensaje").textContent = "No se pudo leer el catálogo: " + e.message;
-  }
-}
-
-$("juego").addEventListener("change", cargarIdiomas);
-$("ver-solo-juego").addEventListener("change", () => actual && mostrar(actual));
-
-let actual = null;
-
-// Lo que solo está en el juego (textos de interfaz que el documento no traduce) se oculta
-// por defecto, como en el original: son cientos de filas y no son errores del documento.
-function mostrar(c) {
-  actual = c;
-  $("resultado").hidden = false;
-  const soloJuego = c.conteos.GAME_ONLY || 0;
-  const delDoc = Object.fromEntries(Object.entries(c.conteos).filter(([k]) => k !== "GAME_ONLY"));
-  $("resumen").textContent = `${c.nombre} · ${c.juego} · ${nombresIdioma[c.lang] || c.lang} · ${c.documento}`
-    + ` — ${c.pares} pares: ${resumen(delDoc)}`
-    + (c.sin_revisar ? " (sin revisar: menos de 5 pares)" : "");
-  $("ver-solo-juego-n").textContent = soloJuego;
-  const ver = $("ver-solo-juego").checked;
-  const cuerpo = $("filas");
-  cuerpo.replaceChildren();
-  for (const f of c.filas) {
-    if (f.estado === "GAME_ONLY" && !ver) continue;
-    const tr = cuerpo.insertRow();
-    celda(tr, ESTADOS[f.estado] || f.estado, "est " + f.estado.toLowerCase());
-    celda(tr, f.seccion);
-    celda(tr, f.en);
-    celda(tr, f.doc_texto);
-    celda(tr, f.juego_texto);
-  }
+  return d;
 }
 
 async function cargarHistorial() {
-  const cuerpo = $("historial");
-  try {
-    const lista = await api("/api/comparaciones");
-    cuerpo.replaceChildren();
-    for (const c of lista) {
-      const tr = cuerpo.insertRow();
-      tr.tabIndex = 0;
-      tr.className = "clic";
-      tr.onclick = tr.onkeydown = async (ev) => {
-        if (ev.type === "keydown" && ev.key !== "Enter") return;
-        mostrar(await api(`/api/comparaciones/${c.id}`));
-        $("resultado").scrollIntoView({ behavior: "smooth" });
-      };
-      celda(tr, c.id);
-      celda(tr, new Date(c.creada).toLocaleString("es-PE"));
-      celda(tr, c.juego);
-      celda(tr, c.lang);
-      celda(tr, c.documento);
-      const { GAME_ONLY, ...delDoc } = c.conteos;
-      celda(tr, resumen(delDoc));
-    }
-    if (!lista.length) celda(cuerpo.insertRow(), "Todavía no hay comparaciones.").colSpan = 6;
-  } catch (e) {
-    cuerpo.replaceChildren();
-    celda(cuerpo.insertRow(), "Historial no disponible: " + e.message, "mal").colSpan = 6;
+  const cuerpo = $('#hisFilas'), est = $('#hisEstado');
+  est.className = 's-informe';
+  est.textContent = 'Leyendo el historial…';
+  const r = await api('/api/comparaciones?limite=50');
+  if (!r.ok) {
+    cuerpo.innerHTML = '';
+    est.className = 's-informe err';
+    est.textContent = 'No pude leer el historial: ' + r.error;
+    $('#tabHisN').textContent = '';
+    return;
   }
+  const lista = r.datos || [];
+  $('#tabHisN').textContent = lista.length ? String(lista.length) : '';
+  est.className = 's-informe';
+  est.textContent = lista.length
+    ? lista.length + (lista.length === 1 ? ' comparación guardada.' : ' comparaciones guardadas.')
+    : '';
+  cuerpo.innerHTML = lista.length ? lista.map(c => `
+    <tr>
+      <td class="his-n">${c.id}</td>
+      <td class="his-f">${esc(fechaCorta(c.creada))}</td>
+      <td>${esc(c.juego)}</td>
+      <td>${esc(c.lang)}</td>
+      <td class="his-doc" title="${esc(c.documento)}">${esc(c.documento)}</td>
+      <td class="his-n">${c.pares}</td>
+      <td class="his-res">${esc(conteosTexto(c.conteos))}</td>
+      <td><button type="button" class="btn" data-abrir="${c.id}"
+        title="Ver el informe completo de esta comparación">Abrir</button></td>
+    </tr>`).join('')
+    : '<tr><td colspan="8">Todavía no hay comparaciones guardadas.</td></tr>';
 }
 
-$("form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const boton = ev.submitter;
-  boton.disabled = true;
-  $("mensaje").textContent = "Comparando…";
-  try {
-    mostrar(await api("/api/comparaciones", { method: "POST", body: new FormData(ev.target) }));
-    $("mensaje").textContent = "";
-    cargarHistorial();
-  } catch (e) {
-    $("mensaje").textContent = e.message;
-  } finally {
-    boton.disabled = false;
-    estado();
+async function abrirDelHistorial(id) {
+  const r = await api('/api/comparaciones/' + encodeURIComponent(id));
+  if (!r.ok) {
+    setStatus('No pude abrir la comparación ' + id + ': ' + r.error, 'err');
+    return;
   }
-});
+  const c = r.datos;
+  const mr = $('#multiRes'); if (mr) mr.hidden = true;
+  abrirPestana(0);
+  render(comoResultado(c), false);
+  setStatus('Comparación #' + c.id + ' del ' + fechaCorta(c.creada) + ' (' + c.juego + ' · ' +
+            c.lang + '), guardada en PostgreSQL.', 'ok');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-estado();
-cargarJuegos();
-cargarHistorial();
-setInterval(estado, 5000);
+function initHistorial() {
+  $('#hisActualizar').addEventListener('click', cargarHistorial);
+  $('#hisFilas').addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir]');
+    if (b) abrirDelHistorial(b.dataset.abrir);
+  });
+}
+
+/* ------------------------------------------------------------------ estado -- */
+async function comprobarApi() {
+  const r = await api('/api/health');
+  if (!r.ok) {
+    setStatus('La API no está lista: ' + r.error, 'err');
+    return false;
+  }
+  if (r.datos.db !== 'ok') {
+    setStatus('La API responde, pero PostgreSQL no: el catálogo y el historial no van a funcionar.', 'err');
+    return false;
+  }
+  return true;
+}
+
+/* ----------------------------------------------------------------- arranque */
+initAyudas();
+initPestanas();
+initHistorial();
+initDocs();
+initComparativa();
+alTerminar(cargarHistorial);        // cada corrida deja sus filas en el Historial
+
+comprobarApi().then(ok => {
+  if (ok) initFuentes();
+  else setStatus('La API no está lista: revisa el contenedor api.', 'err');
+  pintarCmp();
+  cargarHistorial();
+});

@@ -1,61 +1,194 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ComparadorQA Cloud</title>
-  <link rel="icon" href="data:,">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComparadorQA Cloud — Comparador de traducciones</title>
+<link rel="icon" href="data:,">
 </head>
 <body>
-  <header class="barra">
-    <div>
-      <h1>ComparadorQA <span>Cloud</span></h1>
-      <p class="sub">Documento de traducción contra los textos publicados del juego</p>
+
+<!-- Cabecera mast del original. «Cloud» es el único añadido, discreto: esta es la
+     versión en tres contenedores (web, api, PostgreSQL) del ComparadorQA. -->
+<header class="mast">
+  <span class="mast-name">Comparador de traducciones</span>
+  <span class="mast-tag" title="Versión en tres contenedores: nginx, API y PostgreSQL">Cloud</span>
+  <span class="mast-rule"></span>
+  <a class="mast-meta" href="/docs" title="Documentación interactiva de la API (Swagger)">API · /docs</a>
+</header>
+
+<div class="wrap">
+
+  <!-- Panel de preparación: juego, idioma del documento y los .docx a revisar.
+       Se pliega solo cuando ya se comparó algo (fuentes.collapseSetup). -->
+  <section class="s-panel">
+    <div class="s-bar">
+      <span id="setupSum" class="s-bar-sum" hidden></span>
+      <span class="s-bar-right">
+        <button type="button" class="s-help-tog" id="ayudasTog" aria-pressed="true"
+                title="Muestra u oculta las ayudas de esta página">Ayudas</button>
+        <button type="button" class="s-toggle" id="setupToggle" aria-expanded="true"
+                aria-controls="setupBody" hidden>Cambiar</button>
+      </span>
     </div>
-    <div id="estado" class="estado" role="status" aria-live="polite">Comprobando…</div>
-  </header>
 
-  <main>
-    <section class="hoja" aria-labelledby="t-comparar">
-      <h2 id="t-comparar">Comparar</h2>
-      <form id="form">
-        <label>Juego
-          <select id="juego" name="juego" required></select>
-        </label>
-        <label>Idioma
-          <select id="lang" name="lang">
-            <option value="">Por el nombre del archivo</option>
+    <div class="s-body" id="setupBody">
+
+      <details class="help-panel" id="helpPanel">
+        <summary>¿Cómo se usa esta página?</summary>
+        <div class="help-in">
+          <h4>Qué hace</h4>
+          <p>Compara un documento de traducción (.docx) contra los textos que el
+          juego muestra de verdad, y marca lo que no coincide. Los textos del juego
+          son el <span class="k">info.json</span> de la versión publicada en el CDN
+          más los de la interfaz. La comparación es un script: no interviene ningún
+          modelo de lenguaje, así que el mismo documento da siempre el mismo
+          resultado y cada fila se puede auditar.</p>
+          <p>Revisa una sola cosa, que el juego diga lo que dice el documento. Si el
+          documento trae una mala traducción y el juego la copia igual, no sale como
+          error.</p>
+
+          <h4>Los pasos</h4>
+          <ol>
+            <li>Escribe el <strong>juego</strong>: nombre o código del catálogo. Al
+            elegirlo se ve su versión y de dónde salen sus textos.</li>
+            <li>Deja <strong>Idioma del documento</strong> en «Auto» y el idioma se
+            deduce del nombre del archivo (<span class="k">101_Lions___VIETNAMESE.docx</span>).
+            Los alfabetos que se parecen (chino simplificado y tradicional) hay que
+            elegirlos a mano.</li>
+            <li>Elige o arrastra los <strong>.docx</strong>, uno por idioma. Cada uno
+            aparece como un chip con su idioma ya deducido, marcado para revisar.
+            Pulsa un chip para quitarlo o volver a ponerlo.</li>
+            <li><strong>Comparar</strong>. Cada idioma marcado se compara uno tras
+            otro; <strong>Cancelar</strong> detiene la corrida y deja lo ya comparado.</li>
+          </ol>
+
+          <h4>Cómo se lee el informe</h4>
+          <p>Arriba, el número grande son las líneas que piden revisión. Debajo, una
+          pestaña por sección del documento, con su cuenta. La barra filtra: «Solo lo
+          que pide revisión», el buscador, y el conmutador
+          <span class="k">por lados</span> / <span class="k">entrelazadas</span>, que
+          cambia el dibujo de la diferencia sin volver a comparar. Por lados deja cada
+          texto completo en su línea; entrelazadas los junta en una sola.</p>
+          <ul>
+            <li><strong>Rojo</strong>: diferencia, texto que no está en el juego o
+            traducción que falta. Es lo que va al ticket.</li>
+            <li><strong>Azul</strong>: lo que está solo en el juego (inventario). No es
+            un error del documento y no cuenta.</li>
+            <li><strong>Grafito</strong>: coincide, o tipografía (un espacio de más, un
+            guion distinto), que se revisa a criterio del equipo.</li>
+          </ul>
+          <p>Cada hallazgo trae <strong>Copiar para Jira</strong>: lleva los dos textos
+          y la ubicación, listo para pegar. Los idiomas comparados quedan en pestañas
+          arriba de los resultados, con su cuenta, y cada comparación se guarda en
+          PostgreSQL: la pestaña <strong>Historial</strong> las trae de vuelta.</p>
+        </div>
+      </details>
+
+      <div class="s-grid">
+        <div class="s-field grow">
+          <label class="s-lab" for="game">Juego<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">Nombre comercial o código del catálogo (por ejemplo "101 Lions" o "G113"). Al elegirlo, la página toma su versión publicada en el CDN.</span></span></label>
+          <input type="text" id="game" list="games" placeholder="Nombre o código…" autocomplete="off">
+          <datalist id="games"></datalist>
+        </div>
+        <div class="s-field">
+          <label class="s-lab" for="lang">Idioma del documento<span class="hint-i r" tabindex="0" role="note">i<span class="hint-pop">Se deduce del NOMBRE del archivo. Los idiomas de alfabeto latino y el chino simplificado frente al tradicional no se distinguen solos, así que ahí hay que elegirlo a mano. Si lo eliges tú, el automático se apaga.</span></span></label>
+          <select id="lang">
+          <!-- Los idiomas los agrega fuentes.js desde /api/langmap. -->
+            <option value="auto" selected>Auto (detectar)</option>
           </select>
-        </label>
-        <label class="archivo">Documento (.docx)
-          <input id="documento" name="documento" type="file" accept=".docx" required>
-        </label>
-        <button type="submit">Comparar</button>
-      </form>
-      <p id="mensaje" class="mensaje" role="alert"></p>
-    </section>
+        </div>
+      </div>
 
-    <section id="resultado" class="hoja" hidden aria-labelledby="t-resultado">
-      <h2 id="t-resultado">Resultado</h2>
-      <p id="resumen" class="resumen"></p>
-      <label class="check"><input id="ver-solo-juego" type="checkbox">
-        Ver también los textos que solo están en el juego (<span id="ver-solo-juego-n">0</span>)</label>
-      <div class="tabla"><table>
-        <thead><tr><th>Estado</th><th>Sección</th><th>Inglés</th><th>Documento</th><th>Juego</th></tr></thead>
-        <tbody id="filas"></tbody>
-      </table></div>
-    </section>
+      <div class="s-sep"></div>
 
-    <section class="hoja" aria-labelledby="t-historial">
-      <h2 id="t-historial">Historial <small>(guardado en PostgreSQL)</small></h2>
-      <div class="tabla"><table>
-        <thead><tr><th>#</th><th>Fecha</th><th>Juego</th><th>Idioma</th><th>Documento</th><th>Resultado</th></tr></thead>
-        <tbody id="historial"></tbody>
-      </table></div>
-    </section>
-  </main>
+      <div class="s-grid">
+        <div class="s-field" style="flex:1 1 320px">
+          <label class="s-lab" for="src">Textos del juego<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">De dónde salen los textos REALES contra los que se compara: el info.json publicado de la versión actual del juego. PostgreSQL guarda copia de lo que se baja, así que la segunda comparación del mismo juego, versión e idioma no vuelve a pedirlo.</span></span></label>
+          <select id="src">
+            <option value="cdn" selected>Catálogo CDN (info.json) + PostgreSQL de caché</option>
+          </select>
+        </div>
+        <div class="s-field grow">
+          <span class="s-lab s-hint" id="srchint">Escribe el juego: se toma el info.json de su versión publicada en el CDN.</span>
+        </div>
+      </div>
 
-  <footer>Grupo 1 · Servicios Cloud UTP · <a href="/docs">API (Swagger)</a></footer>
-  <script type="module" src="/src/main.js"></script>
+      <div class="s-grid" style="margin-top:14px">
+        <div class="s-field grow" id="docsSelField">
+          <span class="s-lab" id="docsSelLab">Idiomas a revisar<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">Aquí no hay Drive: los documentos los eliges tú, uno por idioma. Pulsa un idioma para incluirlo (queda oscuro, con ✓) o quitarlo; pasa el mouse para ver su archivo. Los marcados se comparan, uno tras otro, y cada uno abre su pestaña en el informe. El idioma sale del nombre del archivo; elegir un idioma arriba deja marcado solo ese.</span></span></span>
+          <span class="s-hint">Pulsa para incluir o quitar; los oscuros (✓) se comparan.</span>
+          <label class="docs-drop" id="docsDrop" for="docx">
+            <input type="file" id="docx" accept=".docx" multiple>
+            <span class="docs-drop-t">Arrastra aquí los .docx (uno por idioma) o pulsa para elegirlos</span>
+          </label>
+          <div class="v-multi" id="docsSel" role="group" aria-labelledby="docsSelLab"></div>
+        </div>
+      </div>
+
+      <div class="s-grid" style="margin-top:12px; justify-content:space-between; align-items:center">
+        <span class="s-hint" id="docsInfo"></span>
+        <button id="docsVaciar" type="button" class="btn"
+                title="Quita todos los documentos elegidos y sus chips">Quitar todos</button>
+      </div>
+
+      <div class="s-sep"></div>
+
+      <span class="s-hint">Los .docx no se guardan en el servidor: se leen en la página,
+      viajan con la petición y solo queda el resultado en PostgreSQL.</span>
+    </div>
+  </section>
+
+  <div class="s-status" id="status" role="status">Cargando catálogo de juegos…</div>
+
+  <div class="w-tabs" role="tablist" aria-label="Etapas de la revisión">
+    <button type="button" class="r-tab" role="tab" id="tabCmp" aria-controls="panCmp" aria-selected="true">1 · Comparativa <span class="r-tab-n" id="tabCmpN"></span></button>
+    <button type="button" class="r-tab" role="tab" id="tabHis" aria-controls="panHis" aria-selected="false" tabindex="-1" title="Las comparaciones guardadas en PostgreSQL, con sus conteos y el informe completo">2 · Historial <span class="r-tab-n" id="tabHisN"></span></button>
+  </div>
+
+  <!-- 1 · Comparativa: cada idioma marcado contra el info.json publicado. -->
+  <section class="w-pan" id="panCmp" role="tabpanel" aria-labelledby="tabCmp">
+    <div class="s-grid" style="justify-content:space-between; align-items:flex-start; padding-top:16px; gap:12px 20px">
+      <div class="s-field grow">
+        <span class="v-paso-tit">Qué se compara</span>
+        <div id="cmpLista"></div>
+      </div>
+      <span class="btn-wrap" id="btnWrap"><button id="btn" class="btn btn-go" aria-describedby="btnPop">Comparar</button><span class="btn-pop" id="btnPop" role="tooltip"></span></span>
+      <button id="btnCancel" type="button" class="btn" hidden title="Detiene la comparativa: el idioma en curso se corta, los que faltan no se comparan. Los idiomas ya comparados se quedan.">Cancelar</button>
+    </div>
+    <div class="m-res" id="multiRes" role="tablist" aria-label="Resultado de cada idioma" hidden></div>
+    <main id="results"></main>
+  </section>
+
+  <!-- 2 · Historial: cada comparación que se hizo, guardada en PostgreSQL.
+       Se abre una y el informe se pinta igual que el recién hecho. -->
+  <section class="w-pan" id="panHis" role="tabpanel" aria-labelledby="tabHis" hidden>
+    <div class="e-barra">
+      <div class="e-cab">
+        <span class="v-paso-tit">Historial</span>
+        <span class="s-hint" id="hisHint">Cada comparación se guarda en PostgreSQL: pulsa una fila para ver su informe.</span>
+      </div>
+      <div class="e-acc">
+        <button type="button" id="hisActualizar" class="btn" title="Vuelve a leer las últimas comparaciones guardadas">Actualizar</button>
+      </div>
+    </div>
+    <div class="s-informe" id="hisEstado" role="status" aria-live="polite"></div>
+    <div class="e-scroll">
+      <table class="e-tab" id="hisTabla">
+        <thead><tr>
+          <th scope="col">#</th><th scope="col">Fecha</th><th scope="col">Juego</th>
+          <th scope="col">Idioma</th><th scope="col">Documento</th>
+          <th scope="col">Pares</th><th scope="col">Resultado</th><th scope="col">Informe</th>
+        </tr></thead>
+        <tbody id="hisFilas"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<footer class="pie">
+  ComparadorQA Cloud · Servicios Cloud UTP · <a href="/docs">API (Swagger)</a>
+</footer>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

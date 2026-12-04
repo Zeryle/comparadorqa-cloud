@@ -1,0 +1,43 @@
+/* src/cloud.css — lo ÚNICO que no viene de static/app.css del original.
+   Son cuatro remates de esta versión: la etiqueta «Cloud» de la cabecera, la zona
+   donde se eligen o se arrastran los .docx (en el original llegaban de Drive, aquí
+   se suben), la tabla del Historial y el pie. Lo demás es app.css, tal cual. */
+
+/* «Cloud», discreto, junto al nombre de la cabecera. */
+.mast-tag {
+  font-family: var(--label); font-size: 10px; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--pencil);
+  border: 1px solid var(--field-border); border-radius: 2px;
+  padding: 1px 6px; align-self: center;
+}
+
+/* Zona de los .docx: el input va oculto y el recuadro es su etiqueta, así que
+   pulsar en cualquier parte abre el selector y arrastrar encima lo ilumina. */
+.docs-drop {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  min-height: 60px; margin-top: 8px; padding: 12px 14px; cursor: pointer;
+  border: 1px dashed var(--field-border); border-radius: 3px;
+  background: var(--sheet-2); text-align: center;
+  font-family: var(--ui); font-size: 13px; color: var(--pencil);
+}
+.docs-drop:hover, .docs-drop.sobre { border-color: var(--graphite); color: var(--graphite); }
+.docs-drop.sobre { background: var(--paper); }
+.docs-drop:has(input:focus-visible) { outline: 2px solid var(--graphite); outline-offset: 2px; }
+.docs-drop input[type=file] {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Historial: la tabla es la .e-tab del original; aquí solo se alinea el número
+   de pares y se recorta el nombre del documento, que puede ser larguísimo. */
+.his-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.his-f { white-space: nowrap; }
+.his-doc { max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.his-res { font-size: 12px; color: var(--pencil); }
+
+.pie {
+  border-top: 1px solid var(--rule); padding: 14px 22px 26px;
+  font-family: var(--ui); font-size: 12px; color: var(--pencil); text-align: center;
+}
+.pie a { color: var(--blue); font-weight: 600; text-underline-offset: 3px; }
+.pie a:hover { color: var(--graphite); }

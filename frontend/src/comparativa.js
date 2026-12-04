@@ -1,16 +1,19 @@
-/* static/js/comparativa.js — resultado de comparar: pestañas, filas, zona, filtros; comparar varios.
-   Salió del <script> de index.html (F-16). */
-import { $, esc, fechaAhora, fechaCorta, hrefSeguro, marcarOcupado, nombreCorto, pestanaVecina, setStatus } from './util.js';
+/* src/comparativa.js — resultado de comparar: pestañas, filas, filtros; comparar
+   varios idiomas. Es static/js/comparativa.js del original con lo del original que
+   aquí no existe quitado (Drive, verificación con IA, entregables, notificaciones,
+   estado del sistema y las pestañas de la página, que ahora pone main.js). El
+   informe —render, rowHtml, applyFilter, pintarMultiRes— va igual. */
+import { $, esc, fechaAhora, fechaCorta, hrefSeguro, leerBase64, marcarOcupado, nombreCorto, pestanaVecina, setStatus } from './util.js';
 import { IDB, store } from './store.js';
 import { charNote, diffGrupos, diffSpan, unLado } from './diff.js';
 import { collapseSetup } from './fuentes.js';
-import { SIS, sisAbrir, sisFalta } from './sistema.js';
-import { VS, docsElegidos, verifDeDoc, vidAprobado } from './lote.js';
-import { VERIFICADOS } from './verificacion.js';
-import { entCargar } from './entregables.js';
-import { notificar } from './notifs.js';
-import { abrirPestana, modoVerificado } from './pestanas.js';
+import { docsElegidos } from './docs.js';
 import { api } from './api.js';
+
+/* Lo que main.js engancha para refrescar el Historial cuando termina una corrida
+   (en el original era entCargar(), de Entregables). */
+export let AL_TERMINAR = null;
+export function alTerminar(fn){ AL_TERMINAR = fn; }
 
 /* -------------------------------------------------------------- semántica --
    Solo dos estados llevan color saturado: los que obligan a actuar. TIPOGRAFÍA
@@ -65,14 +68,16 @@ export function render(data, restaurar){
 
   const revisar = rows.filter(pideRevision).length;
   const tipo    = rows.filter(r => r.status==='TYPO').length;
-  const modo = m.mode==='cdn_drive' ? 'CDN + documento de Drive' : 'CDN';
+  const modo = m.mode==='cdn_drive' ? 'CDN + documento de Drive'
+    : m.mode==='postgres' ? 'textos de PostgreSQL'
+    : m.mode==='historial' ? 'comparación guardada en PostgreSQL' : 'CDN';
 
   let html = `<div class="v-line">
       <span class="v-count ${revisar?'hit':'clean'}">${revisar}</span>
       <span class="v-what">${revisar===1?'línea pide<br>revisión':'líneas piden<br>revisión'}</span>
       <span class="v-ctx">
         <b>${esc(m.name||m.game||'—')}</b> · idioma <b>${esc(m.lang||'—')}</b> · ${esc(modo)}${m.version?` · versión <b>${esc(m.version)}</b>`:''}<br>
-        ${esc(m.pairs)} pares del documento contra ${esc(m.entries)} textos del juego${tipo?` · ${tipo} de tipografía, a criterio del equipo`:''}
+        ${esc(m.pairs)} pares del documento${m.entries!=null?` contra ${esc(m.entries)} textos del juego`:''}${tipo?` · ${tipo} de tipografía, a criterio del equipo`:''}
       </span>
     </div>`;
 
@@ -419,42 +424,30 @@ export function applyFilter(){
   $('#stat').textContent = rows.length ? `${shown} de ${rows.length}` : '';
 }
 
-/* Qué compara la pestaña Comparativa. Pura: la prueba tests/test_frontend.cjs. */
-export function cmpListaHTML(items, modo){
-  if(!items.length) return '<p class="s-hint">Marca arriba los idiomas a comparar.</p>';
-  return '<ul class="c-lista">'+items.map(x=>'<li><b>'+esc(x.d.idioma)+'</b> · '+
-    (modo ? (x.vid ? 'documento verificado y aprobado'+(x.por ? ' por '+esc(x.por) : '')
-                   : '<span class="c-no">sin verificación aprobada: no se compara</span>')
-          : 'el original · '+esc(nombreCorto(x.d.name)))+'</li>').join('')+'</ul>';
+/* Qué compara la pestaña Comparativa: lo que el usuario marcó en «Idiomas a
+   revisar» (aquí no hay documentos de Drive: son los .docx que subió). */
+export function cmpListaHTML(items){
+  if(!items.length) return '<p class="s-hint">Elige arriba los documentos (.docx) a comparar.</p>';
+  return '<ul class="c-lista">'+items.map(x=>'<li><b>'+esc(x.d.idioma)+'</b> · el original · '+
+    esc(nombreCorto(x.d.name))+'</li>').join('')+'</ul>';
 }
 export function itemsCmp(){
-  return docsElegidos().map(d=>{
-    const vid=vidAprobado(d), e=VS[d.id], v=verifDeDoc(d, VERIFICADOS);
-    const por=(e && e.job && e.job.aprob && e.job.aprob.por) || (v && v.aprobado && v.aprobado_por) || '';
-    return {d, vid, por};
-  });
+  return docsElegidos().map(d=>({d}));
 }
 export function pintarCmp(){
-  const it=itemsCmp(), modo=modoVerificado();
+  const it=itemsCmp();
   const c=$('#cmpLista');
-  if(c) c.innerHTML = cmpListaHTML(it, modo);
+  if(c) c.innerHTML = cmpListaHTML(it);
   const n=$('#tabCmpN');
-  if(n) n.textContent = !it.length ? '' : (modo ? it.filter(x=>x.vid).length+'/'+it.length+' listos' : it.length+' idioma(s)');
+  if(n) n.textContent = it.length ? it.length+' idioma(s)' : '';
   sincronizarComparar();
 }
 
-/* ¿Por qué Comparar está bloqueado? '' = no lo está. Pura: la prueba
-   tests/test_frontend.cjs. */
-export function bloqueoComparar(modo, aprobados, elegidos){
-  if(!modo || aprobados>0) return '';
-  return elegidos
-    ? 'Bloqueado por el modo verificado: ninguno de los idiomas marcados tiene una verificación aprobada. Ve a la pestaña «Verificaciones», verifícalos, decide cada fila y apruébalos con tu nombre. Para comparar los originales sin verificar, desmarca «Modo verificado».'
-    : 'Bloqueado por el modo verificado: marca arriba los idiomas a revisar, verifícalos y apruébalos en la pestaña «Verificaciones». Para comparar los originales sin verificar, desmarca «Modo verificado».';
-}
+/* El botón Comparar se bloquea mientras no haya documentos elegidos: el aviso
+   vive en el pop de #btnWrap, como en el original. */
 export function sincronizarComparar(){
   const b=$('#btn'), w=$('#btnWrap'), p=$('#btnPop'); if(!b || !w || !p) return;
-  const it=itemsCmp();
-  const m=bloqueoComparar(modoVerificado(), it.filter(x=>x.vid).length, it.length);
+  const m = itemsCmp().length ? '' : 'Elige al menos un documento (.docx) en «Idiomas a revisar».';
   b.setAttribute('aria-disabled', m ? 'true' : 'false');
   p.textContent=m;
   if(m) w.dataset.bloq='1'; else delete w.dataset.bloq;
@@ -502,33 +495,33 @@ export function initComparativa(){
     mostrarResultado(CMP_ITEMS, hay[j].key); guardarComparacion();
     const n=bar.querySelector('[data-res="'+String(hay[j].key).replace(/["\\]/g, '\\$&')+'"]'); if(n && n.focus) n.focus();
   });
-  $('#btn').addEventListener('click', ()=>{
+  $('#btn').addEventListener('click', async ()=>{
     const it0=itemsCmp();
-    const bloq=bloqueoComparar(modoVerificado(), it0.filter(x=>x.vid).length, it0.length);
-    if(bloq){ setStatus(bloq,'err'); return; }
-    const faltaC=sisFalta(SIS && SIS.items, ['drive_lectura','cdn','demo']);
-    if(faltaC){ setStatus(faltaC,'err'); sisAbrir(true); return; }
-    abrirPestana('cmp');
+    if(!it0.length){ setStatus('Elige arriba al menos un documento (.docx).','err'); return; }
+    const t=$('#tabCmp'); if(t) t.click();
     const mr=$('#multiRes'); if(mr) mr.hidden=true;
     const game=$('#game').value.trim();
     if(!game){ setStatus('Escribe el juego (nombre o código).','err'); return; }
-    const modo = modoVerificado();
-    if(modo){
-      // Pasos 3 y 4 del modo verificado: solo los idiomas con verificado APROBADO.
-      const ok=it0.filter(x=>x.vid);
-      const cv=nuevaCorrida();
-      compararVarios(ok.map(x=>({key:x.vid, etiqueta:x.d.idioma, verificado:true,
-        body:{game, lang:'auto', drive:true, cdn:true, verificado_id:x.vid, error_test:false}})), cv);
+    // Un solo idioma elegido a mano: manda ese; si no, el que se dedujo del nombre.
+    const manual = it0.length>=1 && store.get('idiomaManual') && $('#lang').value!=='auto' ? $('#lang').value : '';
+    // Aquí no hay Drive: los .docx se leen en la página y viajan en base64 a la API.
+    // Se leen uno a uno y «Cancelar» los corta entre archivo y archivo.
+    const cc=nuevaCorrida();
+    const items=[];
+    for(const x of it0){
+      if(cc.cancelada) break;
+      setStatus('Leyendo '+x.d.name+'…','busy');
+      const leido = await leerBase64(x.d.file);
+      if(!leido.ok){ setStatus('No pude leer '+x.d.name+' ('+leido.error+'): se salta.','err'); continue; }
+      items.push({key:x.d.id, etiqueta:x.d.idioma,
+        body:{game, lang: manual || x.d.lang || 'auto', docx_name:x.d.name, docx:leido.data}});
+    }
+    if(cc.cancelada || !items.length){
+      cerrarCorrida(cc);
+      setStatus(cc.cancelada ? 'Comparativa cancelada.' : 'No se pudo leer ningún documento.', cc.cancelada?'':'err');
       return;
     }
-    if(!it0.length){ setStatus('Marca arriba al menos un idioma.','err'); return; }
-    const cc=nuevaCorrida();
-    const errTest=$('#errTest').checked;
-    // Un solo idioma elegido a mano: manda ese idioma; si no, el del nombre.
-    const manual = it0.length===1 && store.get('idiomaManual') && $('#lang').value!=='auto' ? $('#lang').value : '';
-    compararVarios(it0.map(x=>({key:x.d.id, etiqueta:x.d.idioma,
-      body:{game, lang: manual || x.d.lang || 'auto', drive:true, cdn:true,
-            docx_id:x.d.id, docx_name:x.d.name, error_test:errTest}})), cc);
+    compararVarios(items, cc);
   });
 }
 /* F-09: una pestaña por idioma con id, aria-controls y una sola parada de
@@ -611,9 +604,7 @@ export function compararVarios(items, corrida){
         guardarComparacion();
         setStatus('Comparativa cancelada: '+hechos+' de '+items.length+' idioma(s) comparados'+
                   (malos.length?', '+malos.length+' con error':'')+'.', malos.length?'err':'');
-        notificar('', 'Comparación cancelada · '+$('#game').value.trim(),
-                  hechos+' de '+items.length+' idioma(s) comparados', [], '');
-        entCargar();
+        if(AL_TERMINAR) AL_TERMINAR();
         return;
       }
       const malos=items.filter(x=>RESULTADOS[x.key] && RESULTADOS[x.key].error);
@@ -621,16 +612,12 @@ export function compararVarios(items, corrida){
       if(items.length===1) setStatus(malos.length ? (SIN_REVISAR[d0.motivo] ? 'Sin revisar: ' : 'Error: ')+d0.error : 'Comparación terminada.', malos.length?'err':'ok');
       else setStatus('Comparación terminada: '+items.length+' idiomas'+(malos.length?', '+malos.length+' con error':'')+
                      '. Elige arriba de los resultados cuál ver.', malos.length?'err':'ok');
-      const rev=items.map(x=>{ const d=RESULTADOS[x.key]||{};
-        return x.etiqueta+': '+(d.error ? 'error' : (d.results||[]).filter(pideRevision).length); }).join(' · ');
-      notificar('', 'Comparación terminada · '+$('#game').value.trim(), rev+(malos.length ? '' : ' (líneas que piden revisión)'),
-                [], malos.length?'err':'ok');
-      entCargar();
+      if(AL_TERMINAR) AL_TERMINAR();
       return;
     }
     const x=items[i++];
     setStatus(x.msg || ('Comparando '+(items.length>1?i+' de '+items.length+' · ':'')+x.etiqueta+
-              (x.verificado?' (verificado y aprobado)':'')+' contra el info.json publicado en el CDN…'),'busy');
+              (x.verificado?' (verificado y aprobado)':'')+' contra los textos publicados del juego…'),'busy');
     api('/api/compare', {cuerpo:x.body, signal: c.ctrl ? c.ctrl.signal : undefined})
       .then(r=>{
         RESULTADOS[x.key] = r.red ? (c.cancelada ? cmpCancelada(true) : {error:r.error})
