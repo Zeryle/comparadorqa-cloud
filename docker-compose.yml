@@ -28,10 +28,16 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-qa}:${POSTGRES_PASSWORD:-cambia-esta-clave}@db:5432/${POSTGRES_DB:-comparadorqa}
       CHAOS_ENABLED: ${CHAOS_ENABLED:-1}
       APP_VERSION: ${TAG:-local}
+      # Catálogo y textos del CDN, como el original. Vacías por defecto: el repo
+      # es público y las direcciones del proveedor no se escriben aquí. Sin ellas
+      # la API usa los juegos importados en PostgreSQL (demo G900-G901 en el CI).
+      QA_DEMO_URL: ${QA_DEMO_URL:-}
+      QA_CDN_URL: ${QA_CDN_URL:-}
+      QA_DEMO_PLAYER: ${QA_DEMO_PLAYER:-}
     depends_on:
       db:
         condition: service_healthy
-    networks: [backend, frontend]
+    networks: [backend, frontend, salida]
 
   web:                                   # Capa de presentación
     build: ./frontend
@@ -45,9 +51,17 @@ services:
     networks: [frontend]
 
 networks:
-  frontend: {}                           # web <-> api
+  frontend: {}                           # web <-> api (publicada solo por web)
   backend:
-    internal: true                       # api <-> db, sin salida a internet
+    internal: true                       # api <-> db, SIN salida a internet
+  # Por qué existe `salida`: `backend` es internal:true, así que un contenedor que
+  # solo esté en ella no resuelve ni alcanza nada de fuera de Docker, y la API se
+  # quedaría sin poder bajar el catálogo y los info.json del CDN (el original los
+  # baja de internet). `salida` es una red puente normal y la lleva SOLO la api:
+  # la web sigue sin salida y la db sigue encerrada en `backend`, que es lo que
+  # correspondía a cada capa. No se publica ningún puerto por ella; el único
+  # puerto publicado sigue siendo el de web.
+  salida: {}
 
 volumes:
   pgdata: {}

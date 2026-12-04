@@ -6,6 +6,9 @@
 # - db solo crea el esquema: los juegos de demo no se cargan; los reales se importan con
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm api python -m app.importar
 #   desde ./datos/juegos (fuera de Git: son textos del proveedor).
+# - La api hereda de docker-compose.yml la red `salida` (no interna) y las variables
+#   QA_DEMO_URL / QA_CDN_URL / QA_DEMO_PLAYER: en un servidor se ponen en el .env junto
+#   al resto (no se escriben en el repo) y así el catálogo y los textos salen del CDN.
 services:
   db:
     volumes: !override
