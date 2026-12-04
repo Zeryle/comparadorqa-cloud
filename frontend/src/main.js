@@ -1,4 +1,4 @@
-/* src/main.js — arranque de la página: catálogo, documentos, comparativa e
+/* src/main.js: arranque de la página: catálogo, documentos, comparativa e
    historial. En el original esto lo repartían main.js, fuentes.js, lote.js y
    pestanas.js; aquí no hay Drive, verificación con IA ni entregables, así que
    queda en un solo sitio. La comparativa y el informe están en comparativa.js. */
