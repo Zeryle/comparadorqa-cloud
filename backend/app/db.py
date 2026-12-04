@@ -1,4 +1,5 @@
 """Acceso a PostgreSQL (psycopg 3, sin ORM: son pocas consultas)."""
+import json
 import logging
 import os
 import threading
@@ -17,10 +18,15 @@ log = logging.getLogger("uvicorn.error")
 #   CDN la clave efectiva es juego + versión + archivo: si el demo publica otra
 #   versión, lo guardado deja de valer y se vuelve a bajar.
 # - descargas_cdn: qué idiomas de qué versión ya están completos en textos_juego.
+# - textos_juego.crudo: el JSON tal como vino del CDN. JSONB reordena las claves, y el
+#   motor recorre esa estructura: con el orden cambiado, el inventario GAME_ONLY sale en
+#   otro orden y un texto repetido en dos sitios apunta a otro sitio. Guardar el texto
+#   original hace que la comparación con caché dé EXACTAMENTE lo mismo que la primera.
 _MIGRACION = (
     "ALTER TABLE juegos ADD COLUMN IF NOT EXISTS origen TEXT NOT NULL DEFAULT 'importado'",
     "ALTER TABLE juegos ADD COLUMN IF NOT EXISTS tecnologia TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE textos_juego ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE textos_juego ADD COLUMN IF NOT EXISTS crudo TEXT",
     """CREATE TABLE IF NOT EXISTS descargas_cdn (
            juego_id INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
            version  TEXT NOT NULL,
@@ -35,6 +41,12 @@ _migrado_lock = threading.Lock()
 
 def _dsn():
     return os.environ.get("DATABASE_URL", "postgresql://qa:qa@db:5432/comparadorqa")
+
+
+def _crudo(v):
+    """El JSON como texto, con el orden de claves que traía. `crudo` conserva el orden
+    del archivo original (JSONB no lo hace) y con él la comparación da lo mismo siempre."""
+    return json.dumps(v, ensure_ascii=False)
 
 
 def _migrar(c):
@@ -85,9 +97,10 @@ def juego(codigo):
                       (codigo,)).fetchone()
         if not j:
             return None, {}
-        textos = c.execute("SELECT archivo, contenido FROM textos_juego WHERE juego_id = %s",
+        textos = c.execute("""SELECT archivo, COALESCE(crudo, contenido::text) AS texto
+                              FROM textos_juego WHERE juego_id = %s ORDER BY archivo""",
                            (j["id"],)).fetchall()
-        return j, {t["archivo"]: t["contenido"] for t in textos}
+        return j, {t["archivo"]: json.loads(t["texto"]) for t in textos}
 
 
 def juego_por_consulta(q):
@@ -117,10 +130,11 @@ def textos_cdn(codigo, version, lang):
                       (codigo, version, lang, version)).fetchone()
         if not d:
             return None
-        textos = c.execute("""SELECT archivo, contenido FROM textos_juego
-                              WHERE juego_id = %s AND version = %s""", (d["id"], version)).fetchall()
+        textos = c.execute("""SELECT archivo, COALESCE(crudo, contenido::text) AS texto
+                              FROM textos_juego WHERE juego_id = %s AND version = %s
+                              ORDER BY archivo""", (d["id"], version)).fetchall()
         meta = d.pop("meta")
-        return d, {t["archivo"]: t["contenido"] for t in textos}, meta
+        return d, {t["archivo"]: json.loads(t["texto"]) for t in textos}, meta
 
 
 def guardar_cdn(codigo, nombre, version, tecnologia, lang, archivos, meta, completo=True):
@@ -143,11 +157,13 @@ def guardar_cdn(codigo, nombre, version, tecnologia, lang, archivos, meta, compl
             j["version"] = version
         with c.cursor() as cur:
             cur.executemany("""
-                INSERT INTO textos_juego (juego_id, archivo, contenido, version)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO textos_juego (juego_id, archivo, contenido, crudo, version)
+                VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (juego_id, archivo) DO UPDATE
-                   SET contenido = EXCLUDED.contenido, version = EXCLUDED.version""",
-                            [(j["id"], a, Jsonb(v), version) for a, v in sorted(archivos.items())])
+                   SET contenido = EXCLUDED.contenido, crudo = EXCLUDED.crudo,
+                       version = EXCLUDED.version""",
+                            [(j["id"], a, Jsonb(v), _crudo(v), version)
+                             for a, v in sorted(archivos.items())])
         if completo:
             c.execute("""
                 INSERT INTO descargas_cdn (juego_id, version, lang, meta) VALUES (%s, %s, %s, %s)
@@ -167,8 +183,9 @@ def cargar_juego(codigo, nombre, version, archivos):
             RETURNING id""", (codigo, nombre, version)).fetchone()["id"]
         c.execute("DELETE FROM textos_juego WHERE juego_id = %s", (jid,))
         with c.cursor() as cur:
-            cur.executemany("INSERT INTO textos_juego (juego_id, archivo, contenido) VALUES (%s, %s, %s)",
-                            [(jid, a, Jsonb(v)) for a, v in sorted(archivos.items())])
+            cur.executemany("""INSERT INTO textos_juego (juego_id, archivo, contenido, crudo)
+                               VALUES (%s, %s, %s, %s)""",
+                            [(jid, a, Jsonb(v), _crudo(v)) for a, v in sorted(archivos.items())])
         return jid
 
 

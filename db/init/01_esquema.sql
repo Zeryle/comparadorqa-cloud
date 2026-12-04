@@ -17,6 +17,10 @@ CREATE TABLE textos_juego (
     juego_id   INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
     archivo    TEXT    NOT NULL,
     contenido  JSONB   NOT NULL,
+    -- El mismo JSON como vino del CDN. JSONB reordena las claves y el motor recorre esa
+    -- estructura: sin esto, la comparación servida de la caché no daba el mismo informe
+    -- que la primera (orden del inventario y clave de un texto repetido). Lo llena la API.
+    crudo      TEXT,
     PRIMARY KEY (juego_id, archivo)
 );
 
