@@ -3,6 +3,8 @@ import base64
 import binascii
 import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -11,13 +13,31 @@ from fastapi.responses import JSONResponse
 from comparador import motor
 from comparador.config import get_config
 
-from . import db, servicio, textos
+from . import db, drive, lote, servicio, textos
 
 log = logging.getLogger("uvicorn.error")
 MAX_DOCX = 10 * 1024 * 1024
 VERSION = os.environ.get("APP_VERSION", "dev")
 
-app = FastAPI(title="ComparadorQA Cloud API", version=VERSION,
+
+def _calentar_drive():
+    """El primer recorrido de la carpeta se hace al arrancar, no en la primera
+    visita: la página abre con la lista ya lista (si tarda, la petición espera)."""
+    try:
+        drive.lista()
+        log.info("lista de Drive al día: %d documentos", len(drive.cuerpo_lista().get("docx", [])))
+    except Exception as e:  # noqa: BLE001 — sin Drive se sigue igual
+        log.warning("no pude precalentar la lista de Drive: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    if drive.disponible():
+        threading.Thread(target=_calentar_drive, name="drive-calentar", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="ComparadorQA Cloud API", version=VERSION, lifespan=lifespan,
               description="Compara documentos de traducción (.docx) contra los textos "
                           "publicados de un juego. Motor determinista de ComparadorQA.",
               docs_url="/docs", openapi_url="/api/openapi.json")
@@ -27,7 +47,8 @@ app = FastAPI(title="ComparadorQA Cloud API", version=VERSION,
 def health():
     """Estado de la API y de la base de datos. 503 si la BD no responde."""
     estado = {"api": "ok", "db": "ok", "version": VERSION, "host": os.environ.get("HOSTNAME", ""),
-              "textos": "cdn" if get_config().cdn_activo else "postgres"}
+              "textos": "cdn" if get_config().cdn_activo else "postgres",
+              "drive": "on" if drive.disponible() else "off"}
     try:
         db.ping()
     except Exception as e:  # noqa: BLE001 — cualquier fallo de la BD es "caída"
@@ -98,13 +119,27 @@ async def compare(request: Request):
         if not isinstance(body, dict):
             return JSONResponse({"error": "El cuerpo debe ser un objeto JSON"}, status_code=400)
         game, lang = str(body.get("game") or ""), str(body.get("lang") or "")
-        nombre = str(body.get("docx_name") or "documento.docx")
-        try:
-            datos = base64.b64decode(str(body.get("docx") or ""), validate=True)
-        except (binascii.Error, ValueError):
-            return JSONResponse({"error": "'docx' no es base64 válido"}, status_code=400)
-        if not datos:
-            return JSONResponse({"error": "Falta 'docx' (el documento en base64)"}, status_code=400)
+        drive_id = str(body.get("drive_id") or "").strip()
+        if drive_id:
+            # El documento no viaja en la petición: se baja de Drive con el id.
+            if not drive.disponible():
+                return JSONResponse({"error": "Drive no está configurado en esta API "
+                                              "(QA_DRIVE_TOKEN y QA_DRIVE_DOCX_FOLDER)."},
+                                    status_code=503)
+            try:
+                nombre, datos = await run_in_threadpool(drive.descargar, drive_id)
+            except drive.cliente.ERRORES as e:
+                return JSONResponse({"error": "No pude bajar el documento de Drive: %s" % e},
+                                    status_code=502)
+        else:
+            nombre = str(body.get("docx_name") or "documento.docx")
+            try:
+                datos = base64.b64decode(str(body.get("docx") or ""), validate=True)
+            except (binascii.Error, ValueError):
+                return JSONResponse({"error": "'docx' no es base64 válido"}, status_code=400)
+            if not datos:
+                return JSONResponse({"error": "Falta 'docx' (el documento en base64)"},
+                                    status_code=400)
     if len(datos) > MAX_DOCX:
         return JSONResponse({"error": "El documento supera 10 MB."}, status_code=413)
     if lang in ("", "auto"):        # como la página del original: primero el nombre del archivo
@@ -131,6 +166,66 @@ async def crear_comparacion(juego: str = Form(..., examples=["G113"]),
     except servicio.NoSeCompara as e:
         raise HTTPException(e.http, str(e)) from None
     return db.detalle(c.id)
+
+
+@app.get("/api/drive", tags=["drive"])
+def drive_lista(refresh: int = 0):
+    """Los .docx de la carpeta de Drive, como `GET /api/drive` del original.
+
+    Caché en memoria de QA_DRIVE_TTL segundos (5 min por defecto); `?refresh=1`
+    vuelve a recorrer la carpeta. Sin QA_DRIVE_TOKEN y QA_DRIVE_DOCX_FOLDER
+    responde `{authed: false}` y la página no muestra la sección."""
+    return drive.cuerpo_lista(force=refresh == 1)
+
+
+@app.get("/api/historial/resumen", tags=["comparaciones"])
+def historial_resumen():
+    """Lo de arriba del Historial: totales por estado y el último resultado de cada
+    juego → idioma (una fila por par, la más reciente)."""
+    return {"resumen": db.resumen(), "juegos": db.por_juego_lang()}
+
+
+@app.post("/api/lote", status_code=201, tags=["lote"])
+async def lote_iniciar(request: Request):
+    """Arranca una pasada completa: los documentos de Drive de los juegos pedidos
+    (vacío = todos los que tengan documentos) se comparan uno tras otro. Devuelve el
+    trabajo; el progreso se sigue con GET /api/lote/{id}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    juegos = [str(j) for j in (body.get("juegos") or []) if str(j).strip()]
+    try:
+        t = lote.iniciar(juegos, bool(body.get("forzar")))
+    except RuntimeError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    return t.a_dict()
+
+
+@app.get("/api/lote", tags=["lote"])
+def lote_listar():
+    """Los trabajos de esta ejecución (el más nuevo primero)."""
+    return {"trabajos": lote.listar()}
+
+
+@app.get("/api/lote/{tid}", tags=["lote"])
+def lote_estado(tid: str):
+    """Progreso de una pasada: estado, hechos/total, el documento en curso y el
+    resumen acumulado."""
+    t = lote.estado(tid)
+    if not t:
+        raise HTTPException(404, "No existe el trabajo %s." % tid)
+    return t.a_dict()
+
+
+@app.post("/api/lote/{tid}/cancelar", tags=["lote"])
+def lote_cancelar(tid: str):
+    """Pide a la pasada que pare: el documento en curso termina y no empieza otro."""
+    if not lote.estado(tid):
+        raise HTTPException(404, "No existe el trabajo %s." % tid)
+    return {"cancelado": lote.cancelar(tid)}
 
 
 @app.get("/api/comparaciones", tags=["comparaciones"])
