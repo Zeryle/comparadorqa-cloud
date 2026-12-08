@@ -17,7 +17,7 @@ import uuid
 from comparador import motor
 from comparador.motor.idiomas import lang_por_nombre
 
-from . import db, drive, textos
+from . import db, drive, servicio, textos
 
 log = logging.getLogger("uvicorn.error")
 
@@ -43,17 +43,22 @@ class Trabajo:
         self.terminado = 0.0
         self.estados = {}
         self.resumen = {"documentos": 0, "juegos": 0, "idiomas": 0, "reutilizadas": 0,
-                        "errores": 0, "omitidos": 0}
+                        "errores": 0, "sin_revisar": 0, "omitidos": 0}
         self._juegos = set()
         self._idiomas = set()
+        self.sin_catalogo = 0
         self.resultados = []
         self.cancelar = threading.Event()
 
     def anotar(self, **datos):
         """Suma un documento al resumen."""
-        for k in ("reutilizadas", "errores", "omitidos"):
-            if datos.get(k):
-                self.resumen[k] += 1
+        estado = datos.get("estado")
+        if estado == "reutilizada":
+            self.resumen["reutilizadas"] += 1
+        elif estado == "sin_revisar":
+            self.resumen["sin_revisar"] += 1
+        elif estado == "error":
+            self.resumen["errores"] += 1
         if datos.get("contado"):
             self.resumen["documentos"] += 1
             for k, v in (datos.get("counts") or {}).items():
@@ -71,7 +76,8 @@ class Trabajo:
                 "juegos_pedidos": self.juegos, "forzar": self.forzar,
                 "total": self.total, "hechos": self.hechos, "actual": self.actual,
                 "resumen": {**self.resumen, "juegos": len(self._juegos),
-                            "idiomas": len(self._idiomas), "estados": self.estados},
+                            "idiomas": len(self._idiomas), "estados": self.estados,
+                            "sin_catalogo": self.sin_catalogo},
                 "resultados": list(self.resultados),
                 "creado": self.creado, "terminado": self.terminado}
 
@@ -126,9 +132,12 @@ def _documentos(pedidos, t):
             continue
         for d, lang in por_carpeta[carpeta]:
             planes.append((g, d.get("name", ""), lang, d.get("id", "")))
-    t.resumen["omitidos"] += len(descartados) + sin_juego
+    # `omitidos`: documentos de Drive sin juego o sin idioma en el nombre (no se
+    # pueden comparar). `sin_catalogo`: los de carpetas que no son de un juego del
+    # catálogo del demo; se informa aparte para no mezclarlo con un fallo.
+    t.resumen["omitidos"] += len(descartados)
+    t.sin_catalogo = sin_juego
     t.omitidos_detalle = descartados[:50]
-    t.sin_juego = sin_juego
     return planes
 
 
@@ -157,6 +166,11 @@ def _correr(t):
                     c = textos.comparar(g["game_id"], lang, datos, documento)
                     t.anotar(**base, estado="ok", id=c.id, counts=c.res.counts,
                              pares=c.res.pares, contado=True)
+            except servicio.NoSeCompara as e:
+                # El juego no publica ese idioma (o el CDN no respondió): no es un
+                # documento malo, es un documento sin con qué comparar.
+                motivo = "sin_revisar" if e.motivo in ("idioma_no_publicado", "cdn_no_responde") else "error"
+                t.anotar(**base, estado=motivo, error=str(e))
             except Exception as e:  # noqa: BLE001 — un documento malo no corta la pasada
                 log.warning("lote %s: %s (%s)", t.id, nombre, e)
                 t.anotar(**base, estado="error", error=str(e))

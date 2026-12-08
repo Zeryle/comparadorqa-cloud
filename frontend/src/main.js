@@ -197,7 +197,8 @@ function pintarLote(t) {
   p.className = 's-hint' + (t.estado === 'error' ? ' err' : '');
   p.textContent = cabeza + ': ' + t.hechos + ' de ' + t.total + ' documentos · ' +
     (r.documentos || 0) + ' comparados, ' + (r.reutilizadas || 0) + ' reutilizados, ' +
-    (r.errores || 0) + ' con error, ' + (r.omitidos || 0) + ' omitidos · ' +
+    (r.sin_revisar || 0) + ' sin revisar, ' + (r.errores || 0) + ' con error, ' +
+    (r.omitidos || 0) + ' omitidos · ' +
     (r.juegos || 0) + ' juego(s), ' + (r.idiomas || 0) + ' idioma(s)' +
     (t.actual ? ' · ahora: ' + t.actual : '') + (t.error ? ' · ' + t.error : '');
 }

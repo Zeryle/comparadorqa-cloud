@@ -98,6 +98,10 @@ no tienen valor por defecto: el repositorio es público.
 | `QA_DEMO_URL` | base del demo (catálogo y `loadgame`) | catálogo de PostgreSQL |
 | `QA_CDN_URL` | host del CDN con los textos publicados | textos de PostgreSQL |
 | `QA_DEMO_PLAYER` | `playerid` de la página `loadgame` | se arma la ruta sin él |
+| `QA_DRIVE_TOKEN_FILE` | ruta **en el servidor** al JSON del token de Drive (`authorized_user` con `refresh_token`); el compose lo monta en `/run/secrets/drive_token.json` en solo lectura | se monta `secretos/vacio.json` (`{}`): Drive apagado |
+| `QA_DRIVE_DOCX_FOLDER` | id de la carpeta de Drive con los `.docx` (subcarpetas por juego) | la sección Drive no aparece |
+| `QA_DRIVE_TOKEN` | ruta **dentro del contenedor** al JSON del token | `/run/secrets/drive_token.json` |
+| `QA_DRIVE_TTL` | segundos que vale la lista de Drive antes de volver a recorrerla | `300` |
 | `CHAOS_ENABLED` | 1 habilita `POST /api/caos/caida` | `1` en desarrollo |
 | `WEB_BIND` | puerto publicado de la página | `8080` en desarrollo, `127.0.0.1:8095` en producción |
 | `TAG`, `REGISTRO` | etiqueta e imagen publicada | `local` / `comparadorqa` |
@@ -138,6 +142,25 @@ bajan los textos de la versión publicada del juego. Lo que se baja queda en Pos
 (`textos_juego` con su `version`, y `descargas_cdn` con lo que ya está completo), y la
 segunda comparación del mismo juego, versión e idioma sale de ahí.
 
+### Documentos desde Google Drive (como el original)
+
+```bash
+# El JSON del token (authorized_user con refresh_token, scope drive.readonly) va
+# FUERA del repo y se monta en solo lectura:
+install -m 600 -o 10001 /ruta/al/drive_token.json /root/fiel-secretos/drive_token.json
+cat >> .env <<'EOF'
+QA_DRIVE_TOKEN_FILE=/root/fiel-secretos/drive_token.json
+QA_DRIVE_DOCX_FOLDER=<id de la carpeta con los .docx>
+EOF
+docker compose up -d --build
+```
+
+Con las dos variables, al elegir un juego la página lista sus `.docx` de Drive (subcarpetas
+por juego, con `?refresh=1` para volver a recorrerlas) y los compara por id: el documento no
+viaja en la petición, lo baja la API. Sin ellas se monta `secretos/vacio.json` (`{}`), la
+sección Drive no aparece y los `.docx` se siguen subiendo a mano. El access token se renueva
+en memoria y el JSON del token nunca se escribe.
+
 ### Cargar juegos reales en PostgreSQL
 
 ```bash
@@ -156,7 +179,12 @@ Para apagar: `docker compose down` (conserva los datos) o `docker compose down -
 | GET | `/api/idiomas` | códigos de idioma del motor y su nombre |
 | GET | `/api/games` | catálogo como el original (el del demo o, sin CDN, el de PostgreSQL) |
 | GET | `/api/langmap` | palabras clave del nombre del archivo hacia el idioma |
-| POST | `/api/compare` | compara un .docx (JSON en base64 o multipart) y lo guarda |
+| POST | `/api/compare` | compara un .docx (JSON en base64, multipart o `drive_id`) y lo guarda |
+| GET | `/api/drive` | los `.docx` de la carpeta de Drive (caché de `QA_DRIVE_TTL`, `?refresh=1`) |
+| POST | `/api/lote` | pasada completa: `{juegos: [], forzar: false}`; devuelve el trabajo |
+| GET | `/api/lote/{id}` | progreso de la pasada (estado, hechos/total, resumen) |
+| POST | `/api/lote/{id}/cancelar` | corta la pasada entre documento y documento |
+| GET | `/api/historial/resumen` | totales por estado y último resultado de cada juego → idioma |
 | POST | `/api/comparaciones` | `multipart`: `juego`, `lang` (opcional), `documento` (.docx) |
 | GET | `/api/comparaciones` | historial |
 | GET | `/api/comparaciones/{id}` | una comparación con todas sus filas |
