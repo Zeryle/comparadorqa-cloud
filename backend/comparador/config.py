@@ -20,6 +20,16 @@ class Config:
     max_descarga: int = 64 * 1024 * 1024   # tope de una descarga HTTP (bytes)
     memo_ttl: int = 900        # segundos que se recuerda una respuesta del demo
     catalogo_ttl: int = 900    # segundos que vale el catálogo del demo (0 = no caduca)
+    drive_token: str = ""      # QA_DRIVE_TOKEN: ruta al JSON del token (solo lectura)
+    drive_docx_folder: str = ""   # QA_DRIVE_DOCX_FOLDER: id de la carpeta de documentos
+    drive_api: str = "https://www.googleapis.com"       # QA_DRIVE_API (las pruebas la apuntan)
+    drive_token_url: str = "https://oauth2.googleapis.com/token"   # QA_DRIVE_TOKEN_URL
+    drive_ttl: int = 300       # QA_DRIVE_TTL: segundos que vale la lista de Drive
+
+    @property
+    def drive_activo(self):
+        """True con token y carpeta: sin las dos, la sección Drive no aparece."""
+        return bool(self.drive_token and self.drive_docx_folder)
 
     @property
     def cdn_activo(self):
@@ -45,4 +55,10 @@ def get_config():
         max_descarga=_entero("QA_MAX_DESCARGA", 64 * 1024 * 1024),
         memo_ttl=_entero("QA_MEMO_TTL", 900),
         catalogo_ttl=_entero("QA_CATALOGO_TTL", 900),
+        drive_token=os.environ.get("QA_DRIVE_TOKEN", "").strip(),
+        drive_docx_folder=os.environ.get("QA_DRIVE_DOCX_FOLDER", "").strip(),
+        drive_api=os.environ.get("QA_DRIVE_API", "https://www.googleapis.com").strip().rstrip("/"),
+        drive_token_url=os.environ.get("QA_DRIVE_TOKEN_URL",
+                                       "https://oauth2.googleapis.com/token").strip(),
+        drive_ttl=_entero("QA_DRIVE_TTL", 300),
     )
