@@ -6,7 +6,7 @@ import { $, conFoco, esc } from './util.js';
 import { langDeNombre } from './fuentes.js';
 import { pintarCmp } from './comparativa.js';
 
-export let DOCS = [];            // {id, name, lang, idioma, file}
+export let DOCS = [];            // {id, name, lang, idioma, file} o {…, drive_id, origen:'drive'}
 export const SEL = new Set();    // ids marcados
 let SIG = 0;
 
@@ -52,9 +52,30 @@ export function agregarArchivos(files){
   pintarDocs();
   return malos;
 }
+
+/* Los documentos de Drive del juego elegido sustituyen a los de Drive del juego
+   anterior; los .docx subidos a mano se quedan (son la alternativa). Llegan con
+   su idioma deducido del nombre y marcados para comparar. */
+export function ponerDocsDrive(items){
+  const viejos = DOCS.filter(d => d.origen === 'drive');
+  const iguales = viejos.length === (items || []).length &&
+    viejos.every((d, i) => d.drive_id === items[i].drive_id && d.name === items[i].name);
+  if (iguales) return;              // la misma lista: no se repintan los chips
+  viejos.forEach(d => SEL.delete(d.id));
+  const nuevos = (items || []).map(x => {
+    const archivo = String(x.name || '').slice(x.name.lastIndexOf('/') + 1).trim();
+    const lang = langDeNombre(archivo);
+    return {id: 'v' + (++SIG), name: x.name, lang, drive_id: x.drive_id, origen: 'drive',
+            idioma: lang ? nombreIdioma(lang) : 'Idioma sin deducir'};
+  });
+  DOCS = DOCS.filter(d => d.origen !== 'drive').concat(nuevos);
+  nuevos.forEach(d => SEL.add(d.id));
+  pintarDocs();
+}
 /* Llegó la lista de idiomas: los nombres «Idioma sin deducir» se vuelven a deducir. */
 export function renombrarDocs(){
-  DOCS.forEach(d => { d.lang = d.lang || langDeNombre(d.name); d.idioma = d.lang ? nombreIdioma(d.lang) : 'Idioma sin deducir'; });
+  const fileDe = n => { const i = String(n || '').lastIndexOf('/'); return i >= 0 ? n.slice(i + 1) : n; };
+  DOCS.forEach(d => { d.lang = d.lang || langDeNombre(fileDe(d.name)); d.idioma = d.lang ? nombreIdioma(d.lang) : 'Idioma sin deducir'; });
   pintarDocs();
 }
 /* Elegir un idioma a mano deja marcado solo ese (lo llama el manejador de #lang). */

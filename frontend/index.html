@@ -116,7 +116,7 @@
 
       <div class="s-grid" style="margin-top:14px">
         <div class="s-field grow" id="docsSelField">
-          <span class="s-lab" id="docsSelLab">Idiomas a revisar<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">Aquí no hay Drive: los documentos los eliges tú, uno por idioma. Pulsa un idioma para incluirlo (queda oscuro, con ✓) o quitarlo; pasa el mouse para ver su archivo. Los marcados se comparan, uno tras otro, y cada uno abre su pestaña en el informe. El idioma sale del nombre del archivo; elegir un idioma arriba deja marcado solo ese.</span></span></span>
+          <span class="s-lab" id="docsSelLab">Idiomas a revisar<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">Con Drive configurado, al elegir el juego aparecen sus documentos con un chip por idioma, marcados. Si no, o para cambiarlos, arrastra aquí tus .docx (uno por idioma). Pulsa un chip para quitarlo o volver a ponerlo; los oscuros (✓) se comparan, uno tras otro, y cada uno abre su pestaña en el informe. El idioma sale del nombre del archivo; elegir un idioma arriba deja marcado solo ese.</span></span></span>
           <span class="s-hint">Pulsa para incluir o quitar; los oscuros (✓) se comparan.</span>
           <label class="docs-drop" id="docsDrop" for="docx">
             <input type="file" id="docx" accept=".docx" multiple>
@@ -130,6 +130,12 @@
         <span class="s-hint" id="docsInfo"></span>
         <button id="docsVaciar" type="button" class="btn"
                 title="Quita todos los documentos elegidos y sus chips">Quitar todos</button>
+      </div>
+
+      <div class="s-grid" style="margin-top:10px; justify-content:space-between; align-items:center; gap:10px">
+        <span class="s-hint" id="driveInfo" role="status" aria-live="polite"></span>
+        <button id="driveRefresh" type="button" class="btn" hidden
+                title="Vuelve a recorrer la carpeta de Drive (puede tardar un minuto)">Recargar lista de Drive</button>
       </div>
 
       <div class="s-sep"></div>
@@ -161,7 +167,8 @@
   </section>
 
   <!-- 2 · Historial: cada comparación que se hizo, guardada en PostgreSQL.
-       Se abre una y el informe se pinta igual que el recién hecho. -->
+       Se abre una y el informe se pinta igual que el recién hecho. Arriba, el
+       resumen de todo lo procesado; debajo, la pasada completa. -->
   <section class="w-pan" id="panHis" role="tabpanel" aria-labelledby="tabHis" hidden>
     <div class="e-barra">
       <div class="e-cab">
@@ -173,6 +180,38 @@
       </div>
     </div>
     <div class="s-informe" id="hisEstado" role="status" aria-live="polite"></div>
+
+    <div class="his-resumen" id="hisResumen" hidden></div>
+
+    <div class="lote-barra" id="loteBarra">
+      <span class="v-paso-tit">Pasada completa</span>
+      <div class="s-grid" style="align-items:flex-end; gap:10px 16px">
+        <div class="s-field grow">
+          <label class="s-lab" for="loteJuegos">Juegos<span class="hint-i" tabindex="0" role="note">i<span class="hint-pop">Código o nombre, separados por coma (G468, 101 Lions). Vacío: todos los juegos que tengan documentos en Drive. Sin Drive configurado la barra no hace nada.</span></span></label>
+          <input type="text" id="loteJuegos" placeholder="G468, 101 Lions… (vacío = todos)" autocomplete="off">
+        </div>
+        <label class="lote-forzar" title="Vuelve a comparar lo que ya está en el historial con la misma versión">
+          <input type="checkbox" id="loteForzar"> Forzar
+        </label>
+        <button type="button" id="loteBtn" class="btn btn-go">Pasada completa</button>
+        <button type="button" id="loteCancelar" class="btn" hidden title="Detiene la pasada: el documento en curso termina y no empieza otro">Cancelar</button>
+      </div>
+      <div class="s-hint" id="loteProgreso" role="status" aria-live="polite"></div>
+    </div>
+
+    <h3 class="his-tit">Último resultado por juego e idioma</h3>
+    <div class="e-scroll">
+      <table class="e-tab" id="hisJuegosTabla">
+        <thead><tr>
+          <th scope="col">Juego</th><th scope="col">Idioma</th><th scope="col">Documento</th>
+          <th scope="col">Pares</th><th scope="col">Resultado</th><th scope="col">Fecha</th>
+          <th scope="col">Informe</th>
+        </tr></thead>
+        <tbody id="hisJuegos"></tbody>
+      </table>
+    </div>
+
+    <h3 class="his-tit">Todas las comparaciones</h3>
     <div class="e-scroll">
       <table class="e-tab" id="hisTabla">
         <thead><tr>

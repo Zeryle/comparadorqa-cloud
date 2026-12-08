@@ -41,3 +41,28 @@
 }
 .pie a { color: var(--blue); font-weight: 600; text-underline-offset: 3px; }
 .pie a:hover { color: var(--graphite); }
+
+/* Historial con datos procesados: el resumen de arriba y la barra de la pasada
+   completa. Solo tokens de app.css (graphite sobre sheet = 16:1, pencil sobre
+   sheet-2 = 6:1): ningún color nuevo. */
+.his-resumen {
+  display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 14px;
+  padding: 10px 14px; background: var(--sheet-2);
+  border: 1px solid var(--rule); border-radius: 3px;
+  font-family: var(--ui); font-size: 13px; color: var(--pencil);
+}
+.his-dato b { color: var(--graphite); font-variant-numeric: tabular-nums; }
+.his-tit {
+  font-family: var(--label); font-size: 12px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--pencil); margin: 18px 0 6px;
+}
+.lote-barra {
+  margin: 6px 0 14px; padding: 12px 14px; background: var(--sheet);
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.lote-barra .s-grid { margin-top: 8px; }
+.lote-forzar {
+  display: flex; align-items: center; gap: 6px; padding-bottom: 6px;
+  font-family: var(--ui); font-size: 13px; color: var(--pencil);
+}
+#loteProgreso { margin-top: 8px; }

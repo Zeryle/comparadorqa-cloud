@@ -425,11 +425,11 @@ export function applyFilter(){
 }
 
 /* Qué compara la pestaña Comparativa: lo que el usuario marcó en «Idiomas a
-   revisar» (aquí no hay documentos de Drive: son los .docx que subió). */
+   revisar» (los documentos del juego en Drive y, si subió alguno, sus .docx). */
 export function cmpListaHTML(items){
   if(!items.length) return '<p class="s-hint">Elige arriba los documentos (.docx) a comparar.</p>';
   return '<ul class="c-lista">'+items.map(x=>'<li><b>'+esc(x.d.idioma)+'</b> · el original · '+
-    esc(nombreCorto(x.d.name))+'</li>').join('')+'</ul>';
+    esc(nombreCorto(x.d.name))+(x.d.drive_id?' · Drive':'')+'</li>').join('')+'</ul>';
 }
 export function itemsCmp(){
   return docsElegidos().map(d=>({d}));
@@ -504,12 +504,18 @@ export function initComparativa(){
     if(!game){ setStatus('Escribe el juego (nombre o código).','err'); return; }
     // Un solo idioma elegido a mano: manda ese; si no, el que se dedujo del nombre.
     const manual = it0.length>=1 && store.get('idiomaManual') && $('#lang').value!=='auto' ? $('#lang').value : '';
-    // Aquí no hay Drive: los .docx se leen en la página y viajan en base64 a la API.
-    // Se leen uno a uno y «Cancelar» los corta entre archivo y archivo.
+    // Los .docx subidos se leen en la página y viajan en base64; los de Drive van
+    // por id y los baja el servidor. «Cancelar» corta entre documento y documento.
     const cc=nuevaCorrida();
     const items=[];
     for(const x of it0){
       if(cc.cancelada) break;
+      if(x.d.drive_id){
+        items.push({key:x.d.id, etiqueta:x.d.idioma,
+          body:{game, lang: manual || x.d.lang || 'auto', drive_id:x.d.drive_id},
+          msg:'Comparando '+x.d.idioma+' desde Drive contra los textos publicados del juego…'});
+        continue;
+      }
       setStatus('Leyendo '+x.d.name+'…','busy');
       const leido = await leerBase64(x.d.file);
       if(!leido.ok){ setStatus('No pude leer '+x.d.name+' ('+leido.error+'): se salta.','err'); continue; }

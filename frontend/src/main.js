@@ -82,6 +82,7 @@ async function cargarHistorial() {
   const cuerpo = $('#hisFilas'), est = $('#hisEstado');
   est.className = 's-informe';
   est.textContent = 'Leyendo el historial…';
+  cargarResumen();
   const r = await api('/api/comparaciones?limite=50');
   if (!r.ok) {
     cuerpo.innerHTML = '';
@@ -132,6 +133,124 @@ function initHistorial() {
     const b = e.target.closest('[data-abrir]');
     if (b) abrirDelHistorial(b.dataset.abrir);
   });
+  $('#hisJuegos').addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir]');
+    if (b) abrirDelHistorial(b.dataset.abrir);
+  });
+}
+
+/* -------------------------------------------------- historial: el resumen -- */
+/* Arriba del Historial: cuántos documentos, juegos e idiomas hay procesados, los
+   totales por estado (de la última comparación de cada documento) y el último
+   resultado de cada juego → idioma. Los datos son los de PostgreSQL; la página
+   solo los pinta. */
+function datosResumen(res) {
+  const r = res.resumen || {};
+  const ORD = ['MATCH', 'TYPO', 'DIFF', 'NOT_FOUND', 'GAME_JA_MISSING', 'GAME_ONLY'];
+  const e = r.estados || {};
+  const estados = ORD.filter(k => e[k]).map(k => (STATUS[k] ? STATUS[k].label : k) + ' ' + e[k]).join(' · ');
+  return '<span class="his-dato"><b>' + (r.documentos || 0) + '</b> documentos</span>' +
+    '<span class="his-dato"><b>' + (r.juegos || 0) + '</b> juegos</span>' +
+    '<span class="his-dato"><b>' + (r.idiomas || 0) + '</b> idiomas</span>' +
+    (estados ? '<span class="his-dato">' + esc(estados) + '</span>' : '') +
+    (r.ultima ? '<span class="his-dato">última pasada: ' + esc(fechaCorta(r.ultima)) + '</span>' : '');
+}
+
+async function cargarResumen() {
+  const caja = $('#hisResumen'), tabla = $('#hisJuegos');
+  if (!caja || !tabla) return;
+  const r = await api('/api/historial/resumen');
+  if (!r.ok) { caja.hidden = true; tabla.innerHTML = ''; return; }
+  const juegos = r.datos.juegos || [];
+  caja.innerHTML = datosResumen(r.datos);
+  caja.hidden = false;
+  tabla.innerHTML = juegos.length ? juegos.map(c => `
+    <tr>
+      <td title="${esc(c.nombre)}">${esc(c.juego)}</td>
+      <td>${esc(c.lang)}</td>
+      <td class="his-doc" title="${esc(c.documento)}">${esc(c.documento)}</td>
+      <td class="his-n">${c.pares}</td>
+      <td class="his-res">${esc(conteosTexto(c.conteos))}</td>
+      <td class="his-f">${esc(fechaCorta(c.creada))}</td>
+      <td><button type="button" class="btn" data-abrir="${c.id}"
+        title="Ver el informe completo de este resultado">Abrir</button></td>
+    </tr>`).join('')
+    : '<tr><td colspan="7">Todavía no hay comparaciones guardadas.</td></tr>';
+}
+
+/* ------------------------------------------------------- pasada completa -- */
+/* Un trabajo en el servidor: compara los documentos de Drive de los juegos
+   pedidos (vacío = todos) y deja cada resultado en el historial. La página mira
+   el progreso cada 1,5 s y ofrece Cancelar. */
+let LOTE_ID = '', LOTE_TIMER = null;
+
+function pintarLote(t) {
+  const p = $('#loteProgreso'), b = $('#loteBtn'), c = $('#loteCancelar');
+  if (!p || !b || !c) return;
+  if (!t) { p.textContent = ''; b.disabled = false; c.hidden = true; return; }
+  const enCurso = t.estado === 'preparando' || t.estado === 'en_curso';
+  b.disabled = enCurso; c.hidden = !enCurso; c.disabled = !enCurso;
+  const r = t.resumen || {};
+  const cabeza = { preparando: 'Preparando: recorriendo la lista de Drive…',
+                   en_curso: 'En curso', terminado: 'Terminada', cancelado: 'Cancelada',
+                   error: 'Se cortó' }[t.estado] || t.estado;
+  p.className = 's-hint' + (t.estado === 'error' ? ' err' : '');
+  p.textContent = cabeza + ': ' + t.hechos + ' de ' + t.total + ' documentos · ' +
+    (r.documentos || 0) + ' comparados, ' + (r.reutilizadas || 0) + ' reutilizados, ' +
+    (r.errores || 0) + ' con error, ' + (r.omitidos || 0) + ' omitidos · ' +
+    (r.juegos || 0) + ' juego(s), ' + (r.idiomas || 0) + ' idioma(s)' +
+    (t.actual ? ' · ahora: ' + t.actual : '') + (t.error ? ' · ' + t.error : '');
+}
+
+function seguirLote(id) {
+  LOTE_ID = id;
+  if (LOTE_TIMER) clearTimeout(LOTE_TIMER);
+  const paso = async () => {
+    const r = await api('/api/lote/' + encodeURIComponent(id));
+    if (!r.ok) {
+      pintarLote(null);
+      $('#loteProgreso').textContent = 'No pude seguir la pasada: ' + r.error;
+      return;
+    }
+    pintarLote(r.datos);
+    if (r.datos.estado === 'preparando' || r.datos.estado === 'en_curso') {
+      LOTE_TIMER = setTimeout(paso, 1500);
+    } else {
+      LOTE_TIMER = null;
+      cargarHistorial();
+    }
+  };
+  paso();
+}
+
+async function iniciarLote() {
+  const juegos = ($('#loteJuegos').value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const p = $('#loteProgreso');
+  p.className = 's-hint';
+  p.textContent = 'Arrancando la pasada…';
+  const r = await api('/api/lote', { cuerpo: { juegos, forzar: $('#loteForzar').checked } });
+  if (!r.ok) { p.className = 's-hint err'; p.textContent = 'No pude arrancar la pasada: ' + r.error; return; }
+  pintarLote(r.datos);
+  seguirLote(r.datos.id);
+}
+
+async function cancelarLote() {
+  if (!LOTE_ID) return;
+  $('#loteCancelar').disabled = true;
+  const r = await api('/api/lote/' + encodeURIComponent(LOTE_ID) + '/cancelar', { cuerpo: {} });
+  if (!r.ok) { $('#loteProgreso').textContent = 'No pude cancelar: ' + r.error; return; }
+  $('#loteProgreso').textContent = 'Cancelando: el documento en curso termina y no empieza otro…';
+}
+
+async function initLote() {
+  const b = $('#loteBtn'), c = $('#loteCancelar');
+  if (!b || !c) return;
+  b.addEventListener('click', iniciarLote);
+  c.addEventListener('click', cancelarLote);
+  // Si ya hay una pasada de esta ejecución, se retoma al abrir la página.
+  const r = await api('/api/lote');
+  const t = r.ok && r.datos.trabajos && r.datos.trabajos[r.datos.trabajos.length - 1];
+  if (t) { pintarLote(t); if (t.estado === 'preparando' || t.estado === 'en_curso') seguirLote(t.id); }
 }
 
 /* ------------------------------------------------------------------ estado -- */
@@ -152,6 +271,7 @@ async function comprobarApi() {
 initAyudas();
 initPestanas();
 initHistorial();
+initLote();
 initDocs();
 initComparativa();
 alTerminar(cargarHistorial);        // cada corrida deja sus filas en el Historial
