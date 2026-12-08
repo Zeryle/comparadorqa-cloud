@@ -34,6 +34,15 @@ services:
       QA_DEMO_URL: ${QA_DEMO_URL:-}
       QA_CDN_URL: ${QA_CDN_URL:-}
       QA_DEMO_PLAYER: ${QA_DEMO_PLAYER:-}
+      # Drive, como el original: la ruta DENTRO del contenedor al JSON del token
+      # (montado en solo lectura) y el id de la carpeta con los .docx. Sin carpeta
+      # (o con un token vacío) la sección Drive no aparece y todo sigue como hoy.
+      QA_DRIVE_TOKEN: ${QA_DRIVE_TOKEN:-/run/secrets/drive_token.json}
+      QA_DRIVE_DOCX_FOLDER: ${QA_DRIVE_DOCX_FOLDER:-}
+    volumes:
+      # El token NO va al repo. Por defecto se monta un {} versionado; en el
+      # servidor, QA_DRIVE_TOKEN_FILE apunta al JSON real (chmod 600).
+      - ${QA_DRIVE_TOKEN_FILE:-./secretos/vacio.json}:/run/secrets/drive_token.json:ro
     depends_on:
       db:
         condition: service_healthy

@@ -8,3 +8,8 @@ datos/
 frontend/node_modules/
 frontend/dist/
 ~$*
+# El token de Drive no se versiona: lo único que va al repo es el {} de relleno
+# (el montaje por defecto del compose), para que `docker compose up` sin Drive
+# siga funcionando igual.
+secretos/*
+!secretos/vacio.json
