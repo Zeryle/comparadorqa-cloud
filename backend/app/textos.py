@@ -114,7 +114,8 @@ def comparar(q, lang, datos, nombre_doc, fetch=None):
         res = servicio.comparar(datos, textos, lang)
         meta = {"game": fila["codigo"], "name": fila["nombre"], "version": fila["version"],
                 "mode": "postgres", "textos": "PostgreSQL", "enlaces": {}}
-    cid = db.guardar(fila["id"], nombre_doc, hashlib.sha256(datos).hexdigest(), res)
+    cid = db.guardar(fila["id"], nombre_doc, hashlib.sha256(datos).hexdigest(), res,
+                     version=fila.get("version", ""))
     return Comparacion(res, meta, avisos, cid)
 
 

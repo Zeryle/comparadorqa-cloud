@@ -27,6 +27,9 @@ _MIGRACION = (
     "ALTER TABLE juegos ADD COLUMN IF NOT EXISTS tecnologia TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE textos_juego ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE textos_juego ADD COLUMN IF NOT EXISTS crudo TEXT",
+    # La versión publicada de la que salió cada comparación: el lote evita repetir
+    # un documento cuyo sha256 ya está comparado contra esta misma versión.
+    "ALTER TABLE comparaciones ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT ''",
     """CREATE TABLE IF NOT EXISTS descargas_cdn (
            juego_id INTEGER NOT NULL REFERENCES juegos(id) ON DELETE CASCADE,
            version  TEXT NOT NULL,
@@ -88,6 +91,13 @@ def juegos():
                      FILTER (WHERE t.archivo LIKE 'info\\_%%') AS idiomas
             FROM juegos j JOIN textos_juego t ON t.juego_id = j.id
             GROUP BY j.id ORDER BY j.nombre""").fetchall()
+
+
+def juego_id(codigo):
+    """Id en la tabla `juegos` de ese código, o None si todavía no está guardado."""
+    with conectar() as c:
+        j = c.execute("SELECT id FROM juegos WHERE codigo = %s", (codigo,)).fetchone()
+    return j["id"] if j else None
 
 
 def juego(codigo):
@@ -189,14 +199,15 @@ def cargar_juego(codigo, nombre, version, archivos):
         return jid
 
 
-def guardar(juego_id, documento, sha256, res):
+def guardar(juego_id, documento, sha256, res, version=""):
     """Guarda la comparación y sus filas en una transacción; devuelve el id."""
     with conectar() as c, c.transaction():
         cid = c.execute("""
-            INSERT INTO comparaciones (juego_id, lang, documento, sha256, pares, conteos, sin_revisar)
-            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            INSERT INTO comparaciones (juego_id, lang, documento, sha256, pares, conteos,
+                                       sin_revisar, version)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                         (juego_id, res.lang, documento, sha256, res.pares, Jsonb(res.counts),
-                         res.sin_revisar)).fetchone()["id"]
+                         res.sin_revisar, version)).fetchone()["id"]
         with c.cursor() as cur:
             cur.executemany("""
                 INSERT INTO filas (comparacion_id, orden, seccion, en, doc_texto, juego_texto, estado, clave)
@@ -210,6 +221,53 @@ _RESUMEN = """
     SELECT c.id, j.codigo AS juego, j.nombre, c.lang, c.documento, c.pares, c.conteos,
            c.sin_revisar, c.creada
     FROM comparaciones c JOIN juegos j ON j.id = c.juego_id"""
+
+
+def existente(juego_id, sha256, version):
+    """Id de la comparación ya guardada con ese documento y esa versión de textos,
+    o None. Es lo que el lote usa para no repetir trabajo."""
+    with conectar() as c:
+        r = c.execute("""SELECT id FROM comparaciones
+                         WHERE juego_id = %s AND sha256 = %s AND version = %s
+                         ORDER BY id DESC LIMIT 1""", (juego_id, sha256, version)).fetchone()
+        return r["id"] if r else None
+
+
+def _ultima_por_documento():
+    """La última comparación de cada (juego, sha256): una fila por documento."""
+    return """SELECT DISTINCT ON (c.juego_id, c.sha256)
+                     c.id, j.codigo AS juego, j.nombre, c.lang, c.documento, c.pares,
+                     c.conteos, c.sin_revisar, c.creada, c.version
+              FROM comparaciones c JOIN juegos j ON j.id = c.juego_id
+              ORDER BY c.juego_id, c.sha256, c.id DESC"""
+
+
+def resumen():
+    """Lo de arriba del Historial: cuántos documentos, juegos e idiomas, los
+    totales por estado (de la última comparación de cada documento, para no sumar
+    dos veces el mismo trabajo) y la fecha de la última."""
+    with conectar() as c:
+        filas = c.execute(_ultima_por_documento()).fetchall()
+        estados = {}
+        for f in filas:
+            for k, v in (f["conteos"] or {}).items():
+                estados[k] = estados.get(k, 0) + int(v or 0)
+        return {"documentos": len(filas),
+                "juegos": len({f["juego"] for f in filas}),
+                "idiomas": len({f["lang"] for f in filas}),
+                "estados": estados,
+                "ultima": max((f["creada"] for f in filas), default=None)}
+
+
+def por_juego_lang():
+    """El último resultado de cada juego → idioma, para la tabla del Historial."""
+    with conectar() as c:
+        return c.execute("""
+            SELECT DISTINCT ON (j.codigo, c.lang)
+                   c.id, j.codigo AS juego, j.nombre, c.lang, c.documento, c.pares,
+                   c.conteos, c.sin_revisar, c.creada
+            FROM comparaciones c JOIN juegos j ON j.id = c.juego_id
+            ORDER BY j.codigo, c.lang, c.id DESC""").fetchall()
 
 
 def historial(limite=50):
